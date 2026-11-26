@@ -15,6 +15,7 @@ import { ACEITA_ANEXO, MAX_ANEXO_BYTES, nomeDoAnexo, tipoAnexo } from "@/lib/che
 import { inputCls, labelCls } from "../ui";
 import { Inicial } from "./PassoDados";
 import { filtrarOpcoes, limparOpcao, opcaoExistente } from "@/lib/checklist-opcoes";
+import { MAX_FOTOS_CHAMADO } from "@/lib/checklist-chamado";
 
 export type PlanoLocal = {
   prioridade: Prioridade;
@@ -25,7 +26,14 @@ export type PlanoLocal = {
   detalhes: string;
   /** Prazo, onde (o local do chamado), por quê, como e custo. */
   extras: ExtrasPlano;
+  /** Fotos do problema que vão no chamado (arquivo novo ou já salvo no Storage). */
+  fotos: FotoChamado[];
+  /** Chamado já aberto na Manutenção (pelo botão Enviar ou ao finalizar). */
+  demandaId: string | null;
+  token: string | null;
 };
+
+export type FotoChamado = { arquivo: File | null; url: string };
 
 export type RespostaLocal = {
   resposta: RespostaValor | "na" | null;
@@ -64,7 +72,17 @@ export type ConferenciaItem = { tipo: string; previsto: string | null };
  * (dá para detalhar) e quem pede é sempre quem está aplicando.
  */
 function planoVazio(quemPediu: string, local: string): PlanoLocal {
-  return { prioridade: "media", o_que_fazer: "", quem_vai_fazer: "", quem_pediu: quemPediu, detalhes: "", extras: { onde: local } };
+  return {
+    prioridade: "media",
+    o_que_fazer: "",
+    quem_vai_fazer: "",
+    quem_pediu: quemPediu,
+    detalhes: "",
+    extras: { onde: local },
+    fotos: [],
+    demandaId: null,
+    token: null,
+  };
 }
 
 const botao =
@@ -79,6 +97,7 @@ export function PerguntaItem({
   local,
   conferencia,
   pessoas = [],
+  onEnviarChamado,
 }: {
   pergunta: Pergunta;
   valor: RespostaLocal;
@@ -91,8 +110,14 @@ export function PerguntaItem({
   local?: string | null;
   /** Pergunta "Pessoa da equipe": os nomes que dá para escolher. */
   pessoas?: string[];
+  /** Botão Enviar chamado: salva e abre o chamado na hora. Devolve o erro, se houver. */
+  onEnviarChamado?: () => Promise<string | null>;
 }) {
   const [anexoErro, setAnexoErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [erroEnvio, setErroEnvio] = useState<string | null>(null);
+  // Chamado já aberto: o item fica como Não e o chamado não se edita mais aqui.
+  const chamadoEnviado = Boolean(valor.plano?.demandaId);
   const tipo = tipoItem(pergunta.tipo);
   const na = valor.resposta === "na";
   // Lista aberta: busca enquanto digita e aceita opção nova.
@@ -114,6 +139,7 @@ export function PerguntaItem({
   const nomeAnexo = nomeDoAnexo(origemAnexo);
 
   function setSimNao(r: RespostaValor) {
+    if (chamadoEnviado && r !== "nao") return;
     onChange({ ...valor, resposta: r, plano: r === "nao" ? valor.plano : null });
   }
 
@@ -123,6 +149,7 @@ export function PerguntaItem({
   }
 
   function alternarNa() {
+    if (chamadoEnviado) return;
     onChange(
       na
         ? { ...valor, resposta: null }
@@ -148,6 +175,34 @@ export function PerguntaItem({
       ...valor,
       plano: { ...(valor.plano ?? planoVazio(quemPediu, local ?? "")), ...patch },
     });
+  }
+
+  function adicionarFotos(e: React.ChangeEvent<HTMLInputElement>) {
+    const arquivos = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    const atuais = valor.plano?.fotos ?? [];
+    const fotos = arquivos.filter((a) => tipoAnexo(a.name, a.type) === "foto" && a.size <= MAX_ANEXO_BYTES);
+    setErroEnvio(fotos.length < arquivos.length ? "Só fotos, de até 50 MB." : null);
+    const novas = fotos
+      .slice(0, Math.max(0, MAX_FOTOS_CHAMADO - atuais.length))
+      .map((a) => ({ arquivo: a, url: URL.createObjectURL(a) }));
+    if (novas.length) setPlano({ fotos: [...atuais, ...novas] });
+  }
+
+  function removerFoto(i: number) {
+    const atuais = valor.plano?.fotos ?? [];
+    const foto = atuais[i];
+    if (foto?.arquivo) URL.revokeObjectURL(foto.url);
+    setPlano({ fotos: atuais.filter((_, j) => j !== i) });
+  }
+
+  async function enviarChamado() {
+    if (!onEnviarChamado || enviando) return;
+    setEnviando(true);
+    setErroEnvio(null);
+    const erro = await onEnviarChamado();
+    setEnviando(false);
+    setErroEnvio(erro);
   }
 
   function handleAnexo(e: React.ChangeEvent<HTMLInputElement>) {
@@ -230,6 +285,8 @@ export function PerguntaItem({
             <button
               type="button"
               onClick={() => setSimNao("sim")}
+              disabled={chamadoEnviado}
+              title={chamadoEnviado ? "O chamado já foi aberto para este item" : undefined}
               className={`${botao} ${valor.resposta === "sim" ? "bg-brand-600 text-white" : botaoSolto}`}
             >
               ✓ Sim
@@ -366,6 +423,7 @@ export function PerguntaItem({
           <button
             type="button"
             onClick={alternarNa}
+            disabled={chamadoEnviado}
             className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
               na ? "border-slate-500 bg-slate-500 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-50"
             }`}
@@ -435,9 +493,9 @@ export function PerguntaItem({
       )}
 
       {/* Só nas perguntas marcadas com "abre chamado" (infraestrutura, conserto, pintura...). */}
-      {tipo === "sim_nao" && valor.resposta === "nao" && pergunta.plano_acao !== false && (
+      {tipo === "sim_nao" && valor.resposta === "nao" && pergunta.plano_acao !== false && !chamadoEnviado && (
         <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
-          <p className="text-sm font-medium text-amber-900">Deseja abrir um chamado para manutenção?</p>
+          <p className="text-sm font-medium text-amber-900">Precisa de chamado para a manutenção?</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -455,13 +513,39 @@ export function PerguntaItem({
                 valor.plano ? "bg-amber-600 text-white" : "border border-slate-300 bg-white text-slate-700"
               }`}
             >
-              Sim, abrir chamado
+              Sim, preencher chamado
             </button>
           </div>
         </div>
       )}
 
-      {valor.resposta === "nao" && valor.plano && (
+      {valor.resposta === "nao" && valor.plano && chamadoEnviado && (
+        <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+          <p className="text-sm font-semibold text-emerald-800">✓ Chamado enviado para a manutenção</p>
+          <p className="mt-1 text-sm text-emerald-900">{valor.plano.o_que_fazer}</p>
+          {valor.plano.fotos.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {valor.plano.fotos.map((f) => (
+                // eslint-disable-next-line @next/next/no-img-element -- foto do chamado (Storage)
+                <img key={f.url} src={f.url} alt="Foto do chamado" className="h-14 w-14 rounded-lg object-cover ring-1 ring-emerald-200" />
+              ))}
+            </div>
+          )}
+          {valor.plano.token && (
+            <a
+              href={`/acompanhar/${valor.plano.token}`}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-2 inline-flex rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100"
+            >
+              🔧 Acompanhar chamado
+            </a>
+          )}
+          <p className="mt-2 text-xs text-emerald-800">O item fica como Não porque o chamado já foi aberto.</p>
+        </div>
+      )}
+
+      {valor.resposta === "nao" && valor.plano && !chamadoEnviado && (
         <div className="mt-3 space-y-3 rounded-xl border border-red-100 bg-red-50 p-4">
           <p className="text-sm font-semibold text-red-800">Chamado para manutenção</p>
 
@@ -552,9 +636,54 @@ export function PerguntaItem({
               </label>
             ))}
           </div>
+          <div>
+            <span className={labelCls}>
+              Fotos do problema <span className="font-normal text-slate-400">(até {MAX_FOTOS_CHAMADO})</span>
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {valor.plano.fotos.map((f, i) => (
+                <div key={f.url} className="relative">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- prévia local (blob:) ou do Storage */}
+                  <img src={f.url} alt={`Foto ${i + 1} do chamado`} className="h-16 w-16 rounded-lg object-cover ring-1 ring-red-200" />
+                  <button
+                    type="button"
+                    onClick={() => removerFoto(i)}
+                    aria-label={`Tirar a foto ${i + 1}`}
+                    className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-700 text-xs font-bold text-white"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+              {valor.plano.fotos.length < MAX_FOTOS_CHAMADO && (
+                <label className="flex h-16 w-16 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-red-300 bg-white text-[11px] font-medium text-red-700 hover:bg-red-100">
+                  <span className="text-lg">📷</span>
+                  Foto
+                  <input type="file" accept="image/*" multiple className="hidden" onChange={adicionarFotos} />
+                </label>
+              )}
+            </div>
+          </div>
+
           {faltandoPlano.length > 0 && (
             <p className="text-xs font-medium text-red-600">Falta no chamado: {faltandoPlano.join(", ")}.</p>
           )}
+
+          {onEnviarChamado && (
+            <div className="border-t border-red-100 pt-3">
+              <button
+                type="button"
+                onClick={enviarChamado}
+                disabled={enviando}
+                className="w-full rounded-xl bg-red-700 px-4 py-3 text-sm font-semibold text-white transition hover:bg-red-800 disabled:opacity-60"
+              >
+                {enviando ? "Enviando chamado…" : "🔧 Enviar chamado para a manutenção"}
+              </button>
+              {erroEnvio && <p className="mt-2 text-xs font-medium text-red-700">{erroEnvio}</p>}
+              <p className="mt-2 text-xs text-slate-500">Se não enviar agora, o chamado vai junto quando finalizar o checklist.</p>
+            </div>
+          )}
+          {!onEnviarChamado && erroEnvio && <p className="text-xs font-medium text-red-700">{erroEnvio}</p>}
         </div>
       )}
     </div>

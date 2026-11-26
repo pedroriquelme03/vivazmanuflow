@@ -16,6 +16,7 @@ import {
 import { cuidaDoSetor } from "@/lib/checklist-setores";
 import { duracaoMinutos, emAberto, formatarDataCurta } from "@/lib/checklist-inspecao";
 import { notaPonderada } from "@/lib/checklist-regras";
+import { COR_SITUACAO, ROTULO_SITUACAO, situacaoChamado, type SituacaoChamado } from "@/lib/checklist-chamado";
 import { AcoesInspecao } from "../../AcoesInspecao";
 import { GovernancaShell } from "../../GovernancaShell";
 import { carregarSetoresDaPessoa } from "../../setores-dados";
@@ -55,6 +56,21 @@ export default async function InspecaoDetalhePage({
   const totalNao = lista.filter((r) => r.resposta === "nao").length;
   // Nota com o peso de cada pergunta guardado na resposta (respostas antigas valem 1).
   const nota = notaPonderada(lista.map((r) => ({ resposta: r.resposta, peso: Number(r.pergunta_peso ?? 1) })));
+
+  // Situação na Manutenção dos chamados já abertos (sem o SQL, fica só o link).
+  const planos = lista.flatMap((r) => r.gov_planos_acao);
+  const comChamado = planos.filter((p) => p.demanda_id).map((p) => p.id);
+  const { data: situacoes } = comChamado.length
+    ? await supabase.rpc("gov_situacao_chamados", { p_plano_ids: comChamado })
+    : { data: [] };
+  const statusDoPlano = new Map((situacoes ?? []).map((s) => [s.plano_id, s]));
+  const situacaoDo = (p: (typeof planos)[number]) =>
+    situacaoChamado(statusDoPlano.get(p.id)?.status, Boolean(p.demanda_id || p.chamado_token), Boolean(p.resolvido_em));
+  const contagem = planos.reduce<Partial<Record<SituacaoChamado, number>>>((acc, p) => {
+    const s = situacaoDo(p);
+    acc[s] = (acc[s] ?? 0) + 1;
+    return acc;
+  }, {});
 
   return (
     <GovernancaShell perfil={perfil} papel={papel}>
@@ -111,6 +127,16 @@ export default async function InspecaoDetalhePage({
                 <Info rotulo="Conformidade" valor={`${totalSim} sim · ${totalNao} não`} />
               )}
             </dl>
+            {planos.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-semibold text-slate-600">Chamados para manutenção:</span>
+                {(Object.keys(contagem) as SituacaoChamado[]).map((s) => (
+                  <span key={s} className={`rounded-full px-2.5 py-1 font-semibold ${COR_SITUACAO[s]}`}>
+                    {contagem[s]} · {ROTULO_SITUACAO[s]}
+                  </span>
+                ))}
+              </div>
+            )}
             {nota !== null && insp.status === "finalizada" && (
               <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
                 <span className="text-sm text-slate-600">Nota da vistoria</span>
@@ -187,20 +213,23 @@ export default async function InspecaoDetalhePage({
                               {p.quem_pediu && <>Solicitante: {p.quem_pediu}.</>}
                             </p>
                             {p.observacao && <p className="mt-1 text-xs text-slate-500">Obs.: {p.observacao}</p>}
-                            {p.chamado_token ? (
-                              <Link
-                                href={`/acompanhar/${p.chamado_token}`}
-                                className="mt-2 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50"
-                              >
-                                🔧 Chamado aberto na Manutenção · acompanhar
-                              </Link>
-                            ) : (
-                              emAberto(insp.status) && (
-                                <p className="mt-1 text-xs text-slate-500">
-                                  O chamado na Manutenção é aberto quando o checklist for finalizado.
-                                </p>
-                              )
+                            {(p.fotos ?? []).length > 0 && (
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                {(p.fotos ?? []).map((url) => (
+                                  <a key={url} href={url} target="_blank" rel="noreferrer">
+                                    {/* eslint-disable-next-line @next/next/no-img-element -- foto do Storage */}
+                                    <img src={url} alt="Foto do chamado" className="h-16 w-16 rounded-lg object-cover ring-1 ring-red-200" />
+                                  </a>
+                                ))}
+                              </div>
                             )}
+                            <SituacaoDoChamado
+                              situacao={situacaoDo(p)}
+                              concluidoEm={statusDoPlano.get(p.id)?.concluido_em ?? null}
+                              motivo={statusDoPlano.get(p.id)?.motivo ?? null}
+                              token={p.chamado_token ?? null}
+                              checklistAberto={emAberto(insp.status)}
+                            />
                             {insp.status === "finalizada" && (
                               <ResolverPlano
                                 planoId={p.id}
@@ -248,6 +277,45 @@ function AnexoDaResposta({ url }: { url: string }) {
       {/* eslint-disable-next-line @next/next/no-img-element -- foto do Storage */}
       <img src={url} alt="Foto do item" className="mt-2 h-24 w-24 rounded-lg object-cover ring-1 ring-slate-200" />
     </a>
+  );
+}
+
+/** Selo da situação do chamado na Manutenção, com o link para acompanhar. */
+function SituacaoDoChamado({
+  situacao,
+  concluidoEm,
+  motivo,
+  token,
+  checklistAberto,
+}: {
+  situacao: SituacaoChamado;
+  concluidoEm: string | null;
+  motivo: string | null;
+  token: string | null;
+  checklistAberto: boolean;
+}) {
+  if (situacao === "nao_enviado") {
+    return checklistAberto ? (
+      <p className="mt-2 text-xs text-slate-500">Ainda não enviado: vai para a Manutenção quando o checklist for finalizado.</p>
+    ) : null;
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${COR_SITUACAO[situacao]}`}>
+        {situacao === "concluido" ? "✓ " : "🔧 "}
+        {ROTULO_SITUACAO[situacao]}
+        {situacao === "concluido" && concluidoEm ? ` em ${formatDataHora(concluidoEm)}` : ""}
+      </span>
+      {token && (
+        <Link
+          href={`/acompanhar/${token}`}
+          className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+        >
+          Acompanhar
+        </Link>
+      )}
+      {situacao === "cancelado" && motivo && <span className="text-xs text-slate-500">Motivo: {motivo}</span>}
+    </div>
   );
 }
 

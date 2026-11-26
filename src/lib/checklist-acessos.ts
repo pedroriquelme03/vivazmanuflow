@@ -36,13 +36,15 @@ export async function acessoRecreacao(supabase: Supabase, usuarioId: string, pap
 /** O que o menu mostra conforme o setor da pessoa (o banco confere de novo em cada tela). */
 export async function acessosDoSetor(supabase: Supabase, usuarioId: string, papel: GovPapel | null): Promise<AcessosSetor> {
   if (!papel) return SEM_ACESSOS_SETOR;
-  if (papel === "admin") return { governanca: true, recreacao: true };
   const [{ data: meus }, recreacao] = await Promise.all([
     supabase.from("gov_usuario_setores").select("gov_setores(nome)").eq("usuario_id", usuarioId),
-    acessoRecreacao(supabase, usuarioId, papel),
+    papel === "admin" ? Promise.resolve({ pode: true }) : acessoRecreacao(supabase, usuarioId, papel),
   ]);
+  // Quem está na Governança (mesmo com outros setores, ex.: Manutenção) vê o Checklist rosa.
+  const daGovernanca = (meus ?? []).some((m) => m.gov_setores && ehSetorGovernanca(m.gov_setores.nome));
   return {
-    governanca: (meus ?? []).some((m) => m.gov_setores && ehSetorGovernanca(m.gov_setores.nome)),
+    governanca: papel === "admin" || daGovernanca,
     recreacao: recreacao.pode,
+    corGovernanca: daGovernanca,
   };
 }

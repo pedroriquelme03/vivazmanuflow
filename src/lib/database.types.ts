@@ -1845,6 +1845,7 @@ export type Database = {
           resolvido_por: string | null
           demanda_id: string | null
           chamado_token: string | null
+          fotos: string[]
         }
         Insert: {
           prazo?: string | null
@@ -1864,6 +1865,7 @@ export type Database = {
           resolvido_por?: string | null
           demanda_id?: string | null
           chamado_token?: string | null
+          fotos?: string[]
         }
         Update: {
           prazo?: string | null
@@ -1883,6 +1885,7 @@ export type Database = {
           resolvido_por?: string | null
           demanda_id?: string | null
           chamado_token?: string | null
+          fotos?: string[]
         }
         Relationships: [
           {
@@ -2099,6 +2102,14 @@ export type Database = {
       gov_adicionar_opcao: {
         Args: { p_pergunta_id: string; p_opcao: string }
         Returns: string[]
+      }
+      gov_enviar_chamado: {
+        Args: { p_plano_id: string }
+        Returns: Json
+      }
+      gov_situacao_chamados: {
+        Args: { p_plano_ids: string[] }
+        Returns: { plano_id: string; status: string; concluido_em: string | null; motivo: string | null }[]
       }
       gov_meu_colaborador_no_checklist: {
         Args: { p_processo_id: string }

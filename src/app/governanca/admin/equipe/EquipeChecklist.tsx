@@ -3,6 +3,7 @@
 import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { setoresPorPropriedade, type PropriedadeRef, type SetorChecklist } from "@/lib/checklist-setores";
+import { ehSetorGovernanca } from "@/lib/checklist-acessos";
 import {
   PERFIS_EQUIPE,
   outrosAmbientes,
@@ -294,9 +295,17 @@ function MembroLinha({
           {m.email && <p className="break-all text-xs text-slate-500">{m.email}</p>}
           <div className="mt-1.5 flex flex-wrap gap-1">
             {m.papel === "admin" ? (
-              <span className="rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700">
-                Todos os setores
-              </span>
+              <>
+                <span className="rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700">
+                  Todos os setores
+                </span>
+                {/* Administrador ligado à Governança: só muda a cor do checklist dele (rosa). */}
+                {etiquetas.some((s) => ehSetorGovernanca(s.nome)) && (
+                  <span className="rounded-md bg-[#f5e6ec] px-2 py-0.5 text-[11px] font-medium text-[#7c3656]">
+                    Da Governança (checklist rosa)
+                  </span>
+                )}
+              </>
             ) : etiquetas.length === 0 ? (
               <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
                 Sem setor: não vê nenhum checklist
