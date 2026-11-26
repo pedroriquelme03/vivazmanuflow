@@ -26,9 +26,9 @@
 | `20261116130000_checklist_grupos_item.sql` | Grupos de itens editáveis (criar "Máquinas" etc.); tipo de item aponta para o grupo | Rodado |
 | `20261126120000_checklist_modelo_registro.sql` | Modelo do checklist (Checklist ou Registro); pergunta do tipo Pessoa da equipe (puxa os colaboradores de um setor); Recreação vira Registro com o Responsável em 2º | Rodado |
 | `20261126130000_checklist_lista_aberta.sql` | Lista que aceita opção nova (digita, filtra e a nova entra na lista); registro da Recreação sem comentário, anexo só em Observações | Rodado |
-| `20261126140000_checklist_zerar_testes.sql` | Apaga todos os checklists, respostas, planos e relatórios diários de teste (ficam pessoas, setores, locais e modelos) | Falta rodar |
-| `20261126150000_checklist_chamado_na_hora.sql` | Fotos no chamado, botão Enviar chamado (abre na hora) e situação do chamado na manutenção | Falta rodar |
-| `20261126160000_checklist_cor_governanca.sql` | Liga a Fabiana (admin) à Governança para o checklist dela ficar rosa | Falta rodar |
+| `20261126140000_checklist_zerar_testes.sql` | Apaga todos os checklists, respostas, planos e relatórios diários de teste (ficam pessoas, setores, locais e modelos) | Rodado |
+| `20261126150000_checklist_chamado_na_hora.sql` | Fotos no chamado, botão Enviar chamado (abre na hora) e situação do chamado na manutenção | Rodado |
+| `20261126160000_checklist_cor_governanca.sql` | Liga a Fabiana (admin) à Governança para o checklist dela ficar rosa | Rodado |
 
 Sem SQL (só código): Cadastros da Manutenção/TI para o líder (cada um só o próprio sistema;
 Solicitações só para a TI), relatórios com filtros, telas novas de Equipe e Cadastros.
