@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Processo, TipoProcesso } from "@/lib/governanca";
+import type { ModeloChecklist } from "@/lib/checklist-modelo";
 import {
   agruparPorSetor,
   buscarPorSetor,
@@ -16,6 +17,7 @@ import { useConfirmacao } from "@/components/Confirmacao";
 import { Erro, btnPrimario, btnSecundario, cardCls, inputCls, labelCls } from "../../ui";
 import { useGravar } from "../../useGravar";
 import { CampoLocal } from "./CampoLocal";
+import { EscolhaModelo } from "./EscolhaModelo";
 import { LinhaChecklist } from "./LinhaChecklist";
 
 export function ProcessosApp({
@@ -46,6 +48,7 @@ export function ProcessosApp({
   const [descricao, setDescricao] = useState("");
   const [usaAcomodacao, setUsaAcomodacao] = useState(false);
   const [tipo, setTipo] = useState<TipoProcesso>("ambos");
+  const [modelo, setModelo] = useState<ModeloChecklist>("checklist");
   const [salvando, setSalvando] = useState(false);
   const [busca, setBusca] = useState("");
   const [filtroSetor, setFiltroSetor] = useState("");
@@ -75,8 +78,10 @@ export function ProcessosApp({
           nome: nome.trim(),
           setor_id: setorId,
           descricao: descricao.trim() || null,
-          usa_acomodacao: usaAcomodacao,
-          tipo: usaAcomodacao ? tipo : "ambos",
+          usa_acomodacao: modelo === "checklist" && usaAcomodacao,
+          tipo: modelo === "checklist" && usaAcomodacao ? tipo : "ambos",
+          // Registro: sem avaliado (o aplicador só registra) e sem local.
+          ...(modelo === "registro" ? { modelo, avaliado: "colaborador" } : {}),
         })
         .select("id")
         .single()
@@ -111,6 +116,7 @@ export function ProcessosApp({
 
       {aberto && meusSetores.length > 0 && (
         <form onSubmit={adicionar} className={`${cardCls} mb-6 space-y-3`}>
+          <EscolhaModelo valor={modelo} onChange={setModelo} />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className={labelCls}>Nome do checklist</span>
@@ -131,10 +137,12 @@ export function ProcessosApp({
             <span className={labelCls}>Descrição (opcional)</span>
             <input className={inputCls} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Breve descrição" />
           </label>
-          <CampoLocal usaLocal={usaAcomodacao} onUsaLocal={setUsaAcomodacao} tipo={tipo} onTipo={setTipo} />
+          {modelo === "checklist" && (
+            <CampoLocal usaLocal={usaAcomodacao} onUsaLocal={setUsaAcomodacao} tipo={tipo} onTipo={setTipo} />
+          )}
           <div className="flex gap-2">
             <button type="submit" className={btnPrimario} disabled={salvando}>
-              Criar checklist
+              {modelo === "registro" ? "Criar registro" : "Criar checklist"}
             </button>
             <button type="button" className={btnSecundario} onClick={() => setAberto(false)}>
               Cancelar

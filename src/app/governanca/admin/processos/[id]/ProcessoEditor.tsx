@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { removerDoExige, renomearNoExige, serveDeIdentificador, type Dependencia } from "@/lib/checklist-regras";
 import { MODOS_AVALIADO, modoAvaliado, rotuloModoAvaliado, type ModoAvaliado } from "@/lib/checklist-avaliado";
+import { ehRegistro, modeloDo, mover, novasOrdens, type ModeloChecklist } from "@/lib/checklist-modelo";
 import type { GrupoItem, TipoItemPatrimonio } from "@/lib/checklist-patrimonio";
 import type { TablesUpdate } from "@/lib/database.types";
 import {
@@ -30,6 +31,7 @@ import {
 } from "../../../ui";
 import { useGravar } from "../../../useGravar";
 import { CampoLocal } from "../CampoLocal";
+import { EscolhaModelo } from "../EscolhaModelo";
 import { OndeSeAplica } from "./OndeSeAplica";
 import { rotuloOndeChecklist, type Lugar } from "@/lib/checklist-lugares";
 import { EditorPergunta, type AlvoCondicional } from "./EditorPergunta";
@@ -62,11 +64,21 @@ export function ProcessoEditor({
   lugares: Lugar[];
   ligados: string[];
 }) {
-  const { supabase, erro, gravar } = useGravar();
+  const { supabase, erro, setErro, gravar } = useGravar();
   const [confirmar, janela] = useConfirmacao();
   const [novaSecao, setNovaSecao] = useState("");
   const perguntas = secoes.flatMap((s) => s.gov_perguntas);
   const propriedadeDoChecklist = setores.find((s) => s.id === processo.setor_id)?.propriedade_id;
+  const registro = ehRegistro(processo);
+  const listaSecoes = useMemo(() => secoes.map((s) => ({ id: s.id, nome: s.nome })), [secoes]);
+  const pessoasDe = useMemo(() => ({ setores, propriedades }), [setores, propriedades]);
+  // Nova ordem aparece na hora; quando a página recarrega, vale a do banco.
+  const [ordemLocal, setOrdemLocal] = useState<{ base: SecaoComPerguntas[]; ordens: Record<string, number> } | null>(null);
+  const [arrasto, setArrasto] = useState<{ secao: string; de: number; sobre: number } | null>(null);
+  const ordens = ordemLocal?.base === secoes ? ordemLocal.ordens : null;
+  const ordemDe = (q: Pergunta) => ordens?.[q.id] ?? q.ordem;
+  const perguntasDa = (s: SecaoComPerguntas) =>
+    ordens ? [...s.gov_perguntas].sort((a, b) => ordemDe(a) - ordemDe(b)) : s.gov_perguntas;
   const alvos = useMemo<AlvoCondicional[]>(
     () =>
       secoes.flatMap((s) => [
@@ -125,7 +137,33 @@ export function ProcessoEditor({
   }
 
   function atualizarPergunta(p: Pergunta, patch: TablesUpdate<"gov_perguntas">) {
-    gravar(supabase.from("gov_perguntas").update(patch).eq("id", p.id));
+    return gravar(supabase.from("gov_perguntas").update(patch).eq("id", p.id));
+  }
+
+  /** Leva a pergunta da posição `de` para `para` dentro da seção (regrava só quem mudou). */
+  function reordenar(s: SecaoComPerguntas, de: number, para: number) {
+    const atual = perguntasDa(s).map((q) => ({ id: q.id, ordem: ordemDe(q) }));
+    const mudancas = novasOrdens(mover(atual, de, para));
+    if (!mudancas.length) return;
+    setOrdemLocal({ base: secoes, ordens: { ...ordens, ...Object.fromEntries(mudancas.map((m) => [m.id, m.ordem])) } });
+    void gravar(
+      Promise.all(mudancas.map((m) => supabase.from("gov_perguntas").update({ ordem: m.ordem }).eq("id", m.id))).then((rs) => ({
+        error: rs.find((r) => r.error)?.error ?? null,
+      })),
+    ).then((ok) => {
+      if (!ok) setOrdemLocal(null);
+    });
+  }
+
+  /** Muda a pergunta de seção (vai para o fim da seção escolhida). */
+  function moverParaSecao(p: Pergunta, secaoId: string) {
+    const destino = secoes.find((s) => s.id === secaoId);
+    if (!destino || secaoId === p.secao_id) return;
+    if (dependencias.some((d) => d.pergunta_id === p.id && d.filho_secao_id === secaoId)) {
+      setErro(`Esta pergunta mostra a seção "${destino.nome}". Tire essa condicional antes de levar a pergunta para lá.`);
+      return;
+    }
+    void gravar(supabase.from("gov_perguntas").update({ secao_id: secaoId, ordem: proximaOrdem(destino.gov_perguntas) }).eq("id", p.id));
   }
 
   async function removerPergunta(p: Pergunta) {
@@ -185,12 +223,12 @@ export function ProcessoEditor({
         setores={setores}
         propriedades={propriedades}
         meusSetores={meusSetores}
-        onde={rotuloOndeChecklist(processo, ligados, lugares)}
+        onde={registro ? "Registro (sem local)" : rotuloOndeChecklist(processo, ligados, lugares)}
         temLigacoes={ligados.length > 0}
         onSalvar={(patch) => gravar(supabase.from("gov_processos").update(patch).eq("id", processo.id))}
       />
 
-      {propriedadeDoChecklist && (
+      {propriedadeDoChecklist && !registro && (
         <OndeSeAplica
           processoId={processo.id}
           propriedadeId={propriedadeDoChecklist}
@@ -234,11 +272,27 @@ export function ProcessoEditor({
             </div>
 
             <ul className="mb-3 divide-y divide-slate-100">
-              {s.gov_perguntas.map((p, i) => (
+              {perguntasDa(s).map((p, i, lista) => (
                 <EditorPergunta
                   key={p.id}
                   numero={i + 1}
                   pergunta={p}
+                  registro={registro}
+                  secoes={listaSecoes}
+                  pessoasDe={pessoasDe}
+                  onMoverSecao={(secaoId) => moverParaSecao(p, secaoId)}
+                  onSubir={i > 0 ? () => reordenar(s, i, i - 1) : undefined}
+                  onDescer={i < lista.length - 1 ? () => reordenar(s, i, i + 1) : undefined}
+                  arrastar={{
+                    destaque: arrasto?.secao === s.id && arrasto.sobre === i && arrasto.de !== i,
+                    onComecar: () => setArrasto({ secao: s.id, de: i, sobre: i }),
+                    onPassar: () => setArrasto((a) => (a && a.secao === s.id && a.sobre !== i ? { ...a, sobre: i } : a)),
+                    onSoltar: () => {
+                      if (arrasto?.secao === s.id) reordenar(s, arrasto.de, i);
+                      setArrasto(null);
+                    },
+                    onTerminar: () => setArrasto(null),
+                  }}
                   dependencias={dependencias.filter((d) => d.pergunta_id === p.id)}
                   alvos={alvos.filter((a) => a.id !== p.id && a.id !== s.id)}
                   tiposItem={tiposItem}
@@ -317,6 +371,7 @@ function DadosProcesso({
   const [tipo, setTipo] = useState<TipoProcesso>((processo.tipo as TipoProcesso) ?? "ambos");
   const [identificador, setIdentificador] = useState(processo.identificador_pergunta_id ?? "");
   const [avaliado, setAvaliado] = useState<ModoAvaliado>(modoAvaliado(processo.avaliado));
+  const [modelo, setModelo] = useState<ModeloChecklist>(modeloDo(processo));
   const perguntaIdentificador = perguntas.find((q) => q.id === processo.identificador_pergunta_id);
 
   if (!editando) {
@@ -331,7 +386,11 @@ function DadosProcesso({
             {total} {total === 1 ? "pergunta" : "perguntas"} · {onde}
             {processo.descricao ? ` · ${processo.descricao}` : ""}
           </p>
-          <p className="mt-0.5 text-xs text-slate-500">Avaliado: {rotuloModoAvaliado(processo.avaliado)}</p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {ehRegistro(processo)
+              ? "Modelo: Registro — sem nota, sem avaliado e sem local"
+              : `Modelo: Checklist · Avaliado: ${rotuloModoAvaliado(processo.avaliado)}`}
+          </p>
           {perguntaIdentificador && (
             <p className="mt-0.5 text-xs text-slate-500">Identifica pela resposta de: {perguntaIdentificador.texto}</p>
           )}
@@ -353,8 +412,9 @@ function DadosProcesso({
           nome: nome.trim(),
           setor_id: setorId,
           descricao: descricao.trim() || null,
-          usa_acomodacao: usaAcomodacao,
-          tipo: usaAcomodacao ? tipo : "ambos",
+          ...(modelo !== modeloDo(processo) ? { modelo } : {}),
+          usa_acomodacao: modelo === "registro" ? false : usaAcomodacao,
+          tipo: modelo === "registro" || !usaAcomodacao ? "ambos" : tipo,
           identificador_pergunta_id: identificador || null,
           avaliado,
         });
@@ -380,6 +440,9 @@ function DadosProcesso({
         <span className={labelCls}>Descrição</span>
         <input className={inputCls} value={descricao} onChange={(e) => setDescricao(e.target.value)} />
       </label>
+      <EscolhaModelo valor={modelo} onChange={setModelo} />
+      {modelo === "checklist" && (
+        <>
       <CampoLocal usaLocal={usaAcomodacao} onUsaLocal={setUsaAcomodacao} tipo={tipo} onTipo={setTipo} temLigacoes={temLigacoes} />
       <fieldset>
         <legend className={labelCls}>Quem é avaliado</legend>
@@ -406,6 +469,8 @@ function DadosProcesso({
           ))}
         </div>
       </fieldset>
+        </>
+      )}
       <label className="block">
         <span className={labelCls}>Pergunta que identifica cada aplicação (opcional)</span>
         <select className={inputCls} value={identificador} onChange={(e) => setIdentificador(e.target.value)}>

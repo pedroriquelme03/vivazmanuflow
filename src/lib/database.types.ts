@@ -1472,6 +1472,7 @@ export type Database = {
       }
       gov_processos: {
         Row: {
+          modelo: string
           avaliado: string
           codigo_origem: string | null
           usa_acomodacao: boolean
@@ -1486,6 +1487,7 @@ export type Database = {
           criado_em: string
         }
         Insert: {
+          modelo?: string
           avaliado?: string
           codigo_origem?: string | null
           usa_acomodacao?: boolean
@@ -1500,6 +1502,7 @@ export type Database = {
           criado_em?: string
         }
         Update: {
+          modelo?: string
           avaliado?: string
           codigo_origem?: string | null
           usa_acomodacao?: boolean
@@ -1601,6 +1604,7 @@ export type Database = {
           permite_comentario: boolean
           permite_foto: boolean
           plano_campos: Json
+          pessoas_setor_id: string | null
           tipo_item_id: string | null
           exige: Json
           tipo: string
@@ -1622,6 +1626,7 @@ export type Database = {
           permite_comentario?: boolean
           permite_foto?: boolean
           plano_campos?: Json
+          pessoas_setor_id?: string | null
           tipo_item_id?: string | null
           exige?: Json
           tipo?: string
@@ -1643,6 +1648,7 @@ export type Database = {
           permite_comentario?: boolean
           permite_foto?: boolean
           plano_campos?: Json
+          pessoas_setor_id?: string | null
           tipo_item_id?: string | null
           exige?: Json
           tipo?: string
