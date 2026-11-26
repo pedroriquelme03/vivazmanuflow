@@ -18,6 +18,7 @@ import {
   registroNoCaminho,
   textoParaCaminho,
   rotuloOndeAplica,
+  rotuloOndeChecklist,
   tipoLegadoDoLocal,
   type Lugar,
 } from "./checklist-lugares";
@@ -47,6 +48,12 @@ const arvore = [
   lugar("aq-oper", null, "categoria", "Operacional", { propriedade_id: "aqua" }),
   lugar("velho", null, "categoria", "Desativada", { ativo: false }),
 ];
+
+describe("rótulo do registro", () => {
+  it("registro não tem local", () => {
+    expect(rotuloOndeChecklist({ usa_acomodacao: true, tipo: "ambos", modelo: "registro" }, ["x"], [])).toBe("Registro (sem local)");
+  });
+});
 
 describe("navegar na árvore", () => {
   it("filhos na ordem, só da unidade e ativos", () => {

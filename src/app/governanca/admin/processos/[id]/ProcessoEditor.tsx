@@ -223,7 +223,7 @@ export function ProcessoEditor({
         setores={setores}
         propriedades={propriedades}
         meusSetores={meusSetores}
-        onde={registro ? "Registro (sem local)" : rotuloOndeChecklist(processo, ligados, lugares)}
+        onde={rotuloOndeChecklist(processo, ligados, lugares)}
         temLigacoes={ligados.length > 0}
         onSalvar={(patch) => gravar(supabase.from("gov_processos").update(patch).eq("id", processo.id))}
       />

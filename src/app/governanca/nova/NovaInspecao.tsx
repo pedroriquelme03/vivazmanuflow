@@ -1054,11 +1054,15 @@ export function NovaInspecao({
             </div>
             {!completa ? (
               <p className="pt-2 text-center text-xs text-slate-400">
-                Responda os itens obrigatórios (e diga o que precisa ser feito nos chamados que abriu) para continuar.
+                {registro
+                  ? "Preencha os itens obrigatórios para salvar."
+                  : "Responda os itens obrigatórios (e diga o que precisa ser feito nos chamados que abriu) para continuar."}
               </p>
             ) : (
               <p className="pt-2 text-center text-xs text-slate-400">
-                As respostas ficam salvas a cada seção. Se sair agora, continue pelo Início.
+                {registro
+                  ? "Depois de salvar, já dá para registrar a próxima atividade."
+                  : "As respostas ficam salvas a cada seção. Se sair agora, continue pelo Início."}
               </p>
             )}
           </div>
