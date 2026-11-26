@@ -13,6 +13,7 @@ import { complementosExigidos, complementosFaltando } from "@/lib/checklist-regr
 import { camposDoPlano, lerCamposPlano, planoFaltando, type ExtrasPlano } from "@/lib/checklist-plano";
 import { ACEITA_ANEXO, MAX_ANEXO_BYTES, nomeDoAnexo, tipoAnexo } from "@/lib/checklist-anexo";
 import { inputCls, labelCls } from "../ui";
+import { Inicial } from "./PassoDados";
 
 export type PlanoLocal = {
   prioridade: Prioridade;
@@ -76,6 +77,7 @@ export function PerguntaItem({
   quemPediu,
   local,
   conferencia,
+  pessoas = [],
 }: {
   pergunta: Pergunta;
   valor: RespostaLocal;
@@ -86,6 +88,8 @@ export function PerguntaItem({
   quemPediu: string;
   /** Onde o chamado vai ser aberto (ex.: "UH 1002"). */
   local?: string | null;
+  /** Pergunta "Pessoa da equipe": os nomes que dá para escolher. */
+  pessoas?: string[];
 }) {
   const [anexoErro, setAnexoErro] = useState<string | null>(null);
   const tipo = tipoItem(pergunta.tipo);
@@ -285,6 +289,8 @@ export function PerguntaItem({
             onChange={(e) => setValor(e.target.value)}
           />
         )}
+
+        {tipo === "pessoa" && <EscolhaPessoa pessoas={pessoas} valor={valor.valor} bloqueado={na} onEscolher={setValor} />}
 
         {usaListaSuspensa(tipo, pergunta.opcoes) && (
           <select
@@ -546,6 +552,75 @@ export function PerguntaItem({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Até este tanto de nomes aparece em botões; mais que isso vira lista. */
+const MAX_BOTOES_PESSOA = 12;
+
+/**
+ * Escolhe uma pessoa da equipe do setor. Sem ninguém cadastrado, deixa escrever o
+ * nome (para não travar o registro) e avisa onde cadastrar.
+ */
+function EscolhaPessoa({
+  pessoas,
+  valor,
+  bloqueado,
+  onEscolher,
+}: {
+  pessoas: string[];
+  valor: string;
+  bloqueado: boolean;
+  onEscolher: (nome: string) => void;
+}) {
+  // Nome já salvo que saiu da lista (ex.: colaborador desativado) continua aparecendo.
+  const nomes = valor && !pessoas.includes(valor) ? [valor, ...pessoas] : pessoas;
+  if (pessoas.length === 0) {
+    return (
+      <div className="space-y-1.5">
+        <input
+          className={inputCls}
+          disabled={bloqueado}
+          value={valor}
+          onChange={(e) => onEscolher(e.target.value)}
+          placeholder="Escreva o nome"
+        />
+        <p className="text-xs text-amber-700">
+          Ninguém cadastrado no setor desta pergunta. O líder cadastra em Cadastros › Colaboradores.
+        </p>
+      </div>
+    );
+  }
+  if (nomes.length > MAX_BOTOES_PESSOA) {
+    return (
+      <select className={inputCls} disabled={bloqueado} value={valor} onChange={(e) => onEscolher(e.target.value)}>
+        <option value="">Selecione…</option>
+        {nomes.map((nome) => (
+          <option key={nome} value={nome}>
+            {nome}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      {nomes.map((nome) => (
+        <button
+          key={nome}
+          type="button"
+          disabled={bloqueado}
+          onClick={() => onEscolher(nome)}
+          className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition disabled:opacity-50 ${
+            valor === nome ? "border-brand-400 bg-brand-50" : "border-slate-200 bg-white hover:border-brand-300"
+          }`}
+        >
+          <Inicial nome={nome} />
+          <span className="min-w-0 break-words font-medium text-slate-800">{nome}</span>
+          {valor === nome && <span className="ml-auto text-brand-600">✓</span>}
+        </button>
+      ))}
     </div>
   );
 }

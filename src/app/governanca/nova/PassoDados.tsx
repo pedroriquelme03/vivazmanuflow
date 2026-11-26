@@ -125,7 +125,7 @@ export function PassoDados({
   );
 }
 
-function Inicial({ nome }: { nome: string }) {
+export function Inicial({ nome }: { nome: string }) {
   return (
     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-700">
       {nome.trim().charAt(0).toUpperCase()}

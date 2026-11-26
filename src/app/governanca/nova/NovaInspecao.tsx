@@ -30,6 +30,7 @@ import { notaPonderada, ocultos, textoDaResposta, type Dependencia } from "@/lib
 import { previstoNoLocal, type ItemLocal, type TipoItemPatrimonio } from "@/lib/checklist-patrimonio";
 import { compararNumeroUh } from "@/lib/mapa-uhs";
 import { passoAvaliado } from "@/lib/checklist-avaliado";
+import { ehRegistro, pessoaPadrao, pessoasDoSetor } from "@/lib/checklist-modelo";
 import { caminhoLugar, localNoChecklist, rotuloOndeChecklist, type Lugar } from "@/lib/checklist-lugares";
 import { extrasDoBanco, extrasParaGravar, lerCamposPlano } from "@/lib/checklist-plano";
 import { EscolhaChecklist } from "./EscolhaChecklist";
@@ -204,6 +205,8 @@ export function NovaInspecao({
   // Chamados para manutenção em aberto por local (UH), para avisar antes de aplicar.
   const [pendentes, setPendentes] = useState<Map<string, ChamadoPendente[]>>(new Map());
   const [prefixoAndar, setPrefixoAndar] = useState<string | null>(null);
+  // Registros salvos nesta tela (para a recreação lançar várias atividades seguidas).
+  const [registrados, setRegistrados] = useState(0);
 
   const comItens = useMemo(() => processos.filter((p) => p.itens > 0), [processos]);
 
@@ -258,7 +261,29 @@ export function NovaInspecao({
   const colaboradores = camareiras.filter((c) => c.setor_id === processo?.setor_id);
   // Como o avaliado é escolhido neste checklist, para quem está preenchendo.
   const passo = passoAvaliado(processo?.avaliado, equipe);
-  const usaUh = processo?.usa_acomodacao ?? false;
+  const registro = ehRegistro(processo);
+  // Registro não tem local nem avaliado.
+  const usaUh = !registro && (processo?.usa_acomodacao ?? false);
+
+  /** Nomes da pergunta "Pessoa da equipe": o setor escolhido nela, ou o do checklist. */
+  function pessoasDa(q: { pessoas_setor_id: string | null }) {
+    return pessoasDoSetor(camareiras, q.pessoas_setor_id ?? processo?.setor_id);
+  }
+
+  /** Respostas em branco; quem preenche já vem marcado nas perguntas de pessoa. */
+  function respostasIniciais(p: ProcessoCompleto, anteriores: Record<string, RespostaLocal> = {}) {
+    const init: Record<string, RespostaLocal> = {};
+    p.secoes.forEach((s) =>
+      s.gov_perguntas.forEach((q) => {
+        init[q.id] = respostaVazia();
+        if (tipoItem(q.tipo) === "pessoa") {
+          // No registro seguinte, repete quem foi escolhido no anterior.
+          init[q.id].valor = anteriores[q.id]?.valor || pessoaPadrao(eu, camareiras, q.pessoas_setor_id ?? p.setor_id);
+        }
+      }),
+    );
+    return init;
+  }
 
   function subir() {
     topo.current?.scrollIntoView({ block: "start" });
@@ -340,13 +365,15 @@ export function NovaInspecao({
     setCamareira(null);
     setCamareiraOculta(null);
     setParaMim(null);
-    const init: Record<string, RespostaLocal> = {};
-    p.secoes.forEach((s) => s.gov_perguntas.forEach((q) => (init[q.id] = respostaVazia())));
+    const init = respostasIniciais(p);
     setRespostas(init);
     const inicio = ocultos(p.dependencias, init, mapaPerguntas(p.secoes));
     setSecaoIndex(Math.max(0, p.secoes.findIndex((s) => temItemVisivel(s, inicio))));
-    setFase(p.usa_acomodacao ? "acomodacao" : "dados");
-    if (p.usa_acomodacao) void carregarPendentes();
+    // Registro vai direto às perguntas (sem local e sem avaliado).
+    const deRegistro = ehRegistro(p);
+    setRegistrados(0);
+    setFase(deRegistro ? "perguntas" : p.usa_acomodacao ? "acomodacao" : "dados");
+    if (p.usa_acomodacao && !deRegistro) void carregarPendentes();
     subir();
   }
 
@@ -457,7 +484,7 @@ export function NovaInspecao({
   function voltar() {
     setErro(null);
     if (fase === "perguntas" && temAnterior) return irParaSecao(-1);
-    if (fase === "perguntas") return setFase("dados");
+    if (fase === "perguntas") return setFase(registro ? "processo" : "dados");
     if (fase === "dados" && usaUh) return setFase("acomodacao");
     setFase("processo");
   }
@@ -652,6 +679,28 @@ export function NovaInspecao({
     }
   }
 
+  /** O que identifica o registro salvo: a pergunta identificadora ou a primeira (ex.: a atividade). */
+  function resumoDoRegistro() {
+    const primeira = secoes[0]?.gov_perguntas[0];
+    return identificacao() ?? (primeira ? textoDaResposta(tipoItem(primeira.tipo), respostas[primeira.id]) : null);
+  }
+
+  /** Registro salvo: começa outro do mesmo checklist e da mesma data, já pronto para preencher. */
+  function registrarOutro() {
+    if (!processo) return;
+    setInspecaoId(null);
+    criando.current = null;
+    setInspecaoIdFinal(null);
+    setChamadosAbertos(null);
+    setErro(null);
+    const init = respostasIniciais(processo, respostas);
+    setRespostas(init);
+    const inicio = ocultos(processo.dependencias, init, mapaPerguntas(processo.secoes));
+    setSecaoIndex(Math.max(0, processo.secoes.findIndex((s) => temItemVisivel(s, inicio))));
+    setFase("perguntas");
+    subir();
+  }
+
   async function finalizar() {
     if (!processo || (processo.usa_acomodacao && !acomodacao)) return;
     setErro(null);
@@ -686,6 +735,7 @@ export function NovaInspecao({
         todos.length ? { abertos: todos.filter((p) => p.chamado_token).length, total: todos.length } : null,
       );
       setInspecaoIdFinal(id);
+      if (registro) setRegistrados((n) => n + 1);
       setFase("concluido");
     } catch (err) {
       mostrarFalha(err);
@@ -711,11 +761,28 @@ export function NovaInspecao({
                 : `UH ${acomodacao.numero} · ${rotuloTipo(acomodacao.tipo)}`}
             </Chip>
           )}
-          {fase === "perguntas" && (
+          {fase === "perguntas" && !registro && (
             <>
               {camareira && <Chip>{camareira.nome}</Chip>}
               {dataReferencia !== hoje && <Chip>{formatarDataCurta(dataReferencia)}</Chip>}
             </>
+          )}
+          {fase === "perguntas" && registro && (
+            <label className="flex items-center gap-1.5 rounded-full bg-slate-200 py-0.5 pl-2.5 pr-1 text-xs font-medium text-slate-700">
+              Dia
+              <input
+                type="date"
+                value={dataReferencia}
+                max={hoje}
+                onChange={(e) => e.target.value && setDataReferencia(e.target.value)}
+                className="rounded-full border-0 bg-white px-2 py-0.5 text-xs text-slate-800"
+              />
+            </label>
+          )}
+          {registrados > 0 && fase === "perguntas" && (
+            <Chip>
+              {registrados} {registrados === 1 ? "registro salvo" : "registros salvos"} agora
+            </Chip>
           )}
         </div>
       )}
@@ -956,6 +1023,7 @@ export function NovaInspecao({
                     quemPediu={eu.nome}
                     local={rotuloLocal(acomodacao)}
                     conferencia={conferenciaDe(q)}
+                    pessoas={tipoItem(q.tipo) === "pessoa" ? pessoasDa(q) : undefined}
                   />
                 ))}
               </div>
@@ -978,17 +1046,23 @@ export function NovaInspecao({
                 {salvandoSecao
                   ? "Salvando…"
                   : ultimaSecao
-                    ? "Finalizar checklist"
+                    ? registro
+                      ? "Salvar registro"
+                      : "Finalizar checklist"
                     : "Próxima seção"}
               </button>
             </div>
             {!completa ? (
               <p className="pt-2 text-center text-xs text-slate-400">
-                Responda os itens obrigatórios (e diga o que precisa ser feito nos chamados que abriu) para continuar.
+                {registro
+                  ? "Preencha os itens obrigatórios para salvar."
+                  : "Responda os itens obrigatórios (e diga o que precisa ser feito nos chamados que abriu) para continuar."}
               </p>
             ) : (
               <p className="pt-2 text-center text-xs text-slate-400">
-                As respostas ficam salvas a cada seção. Se sair agora, continue pelo Início.
+                {registro
+                  ? "Depois de salvar, já dá para registrar a próxima atividade."
+                  : "As respostas ficam salvas a cada seção. Se sair agora, continue pelo Início."}
               </p>
             )}
           </div>
@@ -996,10 +1070,39 @@ export function NovaInspecao({
       )}
 
       {fase === "salvando" && (
-        <p className="py-12 text-center text-sm text-slate-500">Salvando checklist…</p>
+        <p className="py-12 text-center text-sm text-slate-500">{registro ? "Salvando registro…" : "Salvando checklist…"}</p>
       )}
 
-      {fase === "concluido" && (
+      {fase === "concluido" && registro && (
+        <div className={`${cardCls} mx-auto max-w-md text-center`}>
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand-100 text-3xl text-brand-700">
+            ✓
+          </div>
+          <h2 className="text-lg font-bold text-slate-800">Registro salvo!</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            {resumoDoRegistro() ? `“${resumoDoRegistro()}” · ` : ""}
+            {formatarDataCurta(dataReferencia)}
+          </p>
+          <p className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+            {registrados} {registrados === 1 ? "registro salvo" : "registros salvos"} agora em “{processo?.nome}”.
+          </p>
+          <div className="mt-6 grid gap-2">
+            <button type="button" onClick={registrarOutro} className={btnPrimario}>
+              + Registrar outra atividade
+            </button>
+            {inspecaoIdFinal && (
+              <Link href={`/governanca/inspecao/${inspecaoIdFinal}`} className={btnSecundario}>
+                Ver o que foi salvo
+              </Link>
+            )}
+            <Link href="/governanca" className={btnSecundario}>
+              Voltar ao início
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {fase === "concluido" && !registro && (
         <div className={`${cardCls} mx-auto max-w-md text-center`}>
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand-100 text-3xl text-brand-700">
             ✓

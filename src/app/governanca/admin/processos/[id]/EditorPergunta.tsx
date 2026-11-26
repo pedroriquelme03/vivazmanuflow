@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import type { TablesUpdate } from "@/lib/database.types";
+import type { PropriedadeRef, SetorChecklist } from "@/lib/checklist-setores";
+import { SelectSetor } from "../../../Seletores";
 import { TIPOS_ITEM, TIPO_ITEM_LABEL, tipoItem, tipoTemOpcoes, type Pergunta, type TipoItem } from "@/lib/governanca";
 import {
   COMPLEMENTOS,
@@ -36,7 +38,14 @@ const ICONE: Record<Complemento, string> = { foto: "📷", comentario: "💬" };
  */
 export function EditorPergunta({
   numero,
-  pergunta: p,
+  pergunta: original,
+  registro = false,
+  secoes = [],
+  pessoasDe,
+  onMoverSecao,
+  onSubir,
+  onDescer,
+  arrastar,
   dependencias,
   alvos,
   tiposItem,
@@ -51,6 +60,23 @@ export function EditorPergunta({
 }: {
   numero: number;
   pergunta: Pergunta;
+  /** Checklist do modelo Registro: esconde o que é de avaliação (peso, N/A, chamado, local). */
+  registro?: boolean;
+  /** Setores de onde a pergunta "Pessoa da equipe" pode puxar a lista. */
+  pessoasDe?: { setores: readonly SetorChecklist[]; propriedades: readonly PropriedadeRef[] };
+  /** Seções do checklist, para mudar a pergunta de seção. */
+  secoes?: { id: string; nome: string }[];
+  onMoverSecao?: (secaoId: string) => void;
+  onSubir?: () => void;
+  onDescer?: () => void;
+  /** Arrastar para mudar a ordem (no computador). */
+  arrastar?: {
+    destaque: boolean;
+    onComecar: () => void;
+    onPassar: () => void;
+    onSoltar: () => void;
+    onTerminar: () => void;
+  };
   /** Condicionais em que esta pergunta é a que dispara. */
   dependencias: Dependencia[];
   /** Outras perguntas e seções do checklist que podem ser mostradas. */
@@ -59,7 +85,8 @@ export function EditorPergunta({
   gruposItem?: GrupoItem[];
   /** O checklist pede o local (UH/área): dá para ligar a pergunta a um item dele. */
   usaLocal: boolean;
-  onAtualizar: (patch: TablesUpdate<"gov_perguntas">) => void;
+  /** Grava; devolve se deu certo (para desfazer a mudança da tela se falhar). */
+  onAtualizar: (patch: TablesUpdate<"gov_perguntas">) => Promise<boolean> | void;
   onRemover: () => void;
   onRenomearOpcao: (antiga: string, nova: string) => void;
   onRemoverOpcao: (opcao: string) => void;
@@ -67,6 +94,16 @@ export function EditorPergunta({
   onRemoverCondicional: (dependencia: Dependencia) => void;
 }) {
   const [aberto, setAberto] = useState(false);
+  const [pegando, setPegando] = useState(false);
+  // Mostra a mudança na hora; quando a página recarrega com o dado salvo, vale o do banco.
+  const [otimista, setOtimista] = useState<{ base: Pergunta; patch: TablesUpdate<"gov_perguntas"> } | null>(null);
+  const p = (otimista && otimista.base === original ? { ...original, ...otimista.patch } : original) as Pergunta;
+  function atualizar(patch: TablesUpdate<"gov_perguntas">) {
+    setOtimista((atual) => ({ base: original, patch: { ...(atual && atual.base === original ? atual.patch : {}), ...patch } }));
+    void Promise.resolve(onAtualizar(patch)).then((ok) => {
+      if (ok === false) setOtimista(null);
+    });
+  }
   const tipo = tipoItem(p.tipo);
   const exige = lerExige(p.exige);
   const tipoDoItem = tiposItem.find((t) => t.id === p.tipo_item_id);
@@ -91,14 +128,54 @@ export function EditorPergunta({
   ].filter(Boolean) as string[];
 
   return (
-    <li className="py-3">
-      <div className="flex items-start gap-2">
-        <span className="mt-2.5 w-6 shrink-0 text-right text-xs text-slate-400">{numero}.</span>
+    <li
+      className={`py-3 ${arrastar?.destaque ? "rounded-lg bg-brand-50 outline-dashed outline-2 outline-brand-300" : ""}`}
+      draggable={pegando}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        arrastar?.onComecar();
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        arrastar?.onPassar();
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        arrastar?.onSoltar();
+      }}
+      onDragEnd={() => {
+        setPegando(false);
+        arrastar?.onTerminar();
+      }}
+    >
+      <div className="flex items-start gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 flex-col items-center">
+          {arrastar && (
+            <span
+              className="hidden cursor-grab select-none px-1 text-lg leading-none text-slate-300 hover:text-slate-500 active:cursor-grabbing sm:block"
+              title="Arraste para mudar a ordem"
+              aria-hidden
+              onMouseDown={() => setPegando(true)}
+              onMouseUp={() => setPegando(false)}
+            >
+              ⠿
+            </span>
+          )}
+          <span className="w-6 text-center text-xs text-slate-400">{numero}.</span>
+          <span className="mt-0.5 flex flex-col">
+            <button type="button" onClick={onSubir} disabled={!onSubir} className="px-1.5 py-0.5 text-sm leading-none text-slate-400 hover:text-brand-700 disabled:invisible" aria-label="Subir pergunta" title="Subir">
+              ▲
+            </button>
+            <button type="button" onClick={onDescer} disabled={!onDescer} className="px-1.5 py-0.5 text-sm leading-none text-slate-400 hover:text-brand-700 disabled:invisible" aria-label="Descer pergunta" title="Descer">
+              ▼
+            </button>
+          </span>
+        </div>
         <div className="min-w-0 flex-1">
           <input
             key={`${p.id}-${p.texto}`}
             defaultValue={p.texto}
-            onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== p.texto && onAtualizar({ texto: e.target.value.trim() })}
+            onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== p.texto && atualizar({ texto: e.target.value.trim() })}
             aria-label={`Pergunta ${numero}`}
             className={inputCls}
           />
@@ -128,7 +205,7 @@ export function EditorPergunta({
             <select
               className={`${inputCls} sm:max-w-xs`}
               value={tipo}
-              onChange={(e) => onAtualizar({ tipo: e.target.value as TipoItem })}
+              onChange={(e) => atualizar({ tipo: e.target.value as TipoItem })}
               aria-label="Tipo de resposta"
             >
               {TIPOS_ITEM.map((t) => (
@@ -137,11 +214,29 @@ export function EditorPergunta({
                 </option>
               ))}
             </select>
+            {tipo === "pessoa" && (
+              <div className="mt-3 space-y-1">
+                <label className="block sm:max-w-sm">
+                  <span className="mb-1 block text-xs font-medium text-slate-500">Puxar pessoas de</span>
+                  <SelectSetor
+                    value={p.pessoas_setor_id ?? ""}
+                    onChange={(id) => atualizar({ pessoas_setor_id: id || null })}
+                    setores={pessoasDe?.setores.filter((s) => s.ativo || s.id === p.pessoas_setor_id) ?? []}
+                    propriedades={pessoasDe?.propriedades ?? []}
+                    vazio="Setor deste checklist"
+                  />
+                </label>
+                <p className="text-xs text-slate-500">
+                  Aparecem os colaboradores desse setor (Cadastros › Colaboradores). Quem estiver preenchendo e estiver na lista já
+                  vem marcado.
+                </p>
+              </div>
+            )}
             {tipoTemOpcoes(tipo) && (
               <ListaOpcoes
                 opcoes={p.opcoes}
-                onMudarOrdem={(opcoes) => onAtualizar({ opcoes })}
-                onAdicionar={(opcao) => onAtualizar({ opcoes: [...p.opcoes, opcao] })}
+                onMudarOrdem={(opcoes) => atualizar({ opcoes })}
+                onAdicionar={(opcao) => atualizar({ opcoes: [...p.opcoes, opcao] })}
                 onRenomear={onRenomearOpcao}
                 onRemover={onRemoverOpcao}
               />
@@ -150,36 +245,38 @@ export function EditorPergunta({
 
           <Bloco titulo="Regras">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Chave ligado={p.obrigatoria} onChange={(v) => onAtualizar({ obrigatoria: v })} ajuda="Precisa responder para seguir.">
+              <Chave ligado={p.obrigatoria} onChange={(v) => atualizar({ obrigatoria: v })} ajuda="Precisa responder para seguir.">
                 Obrigatória
               </Chave>
-              <Chave ligado={p.permite_na} onChange={(v) => onAtualizar({ permite_na: v })} ajuda="Mostra o botão “Não se aplica”.">
-                Aceita N/A
-              </Chave>
+              {!registro && (
+                <Chave ligado={p.permite_na} onChange={(v) => atualizar({ permite_na: v })} ajuda="Mostra o botão “Não se aplica”.">
+                  Aceita N/A
+                </Chave>
+              )}
               <Chave
                 ligado={p.permite_comentario !== false}
-                onChange={(v) => onAtualizar({ permite_comentario: v })}
+                onChange={(v) => atualizar({ permite_comentario: v })}
                 ajuda="Mostra o botão Comentar. Se uma resposta exige comentário, aparece mesmo assim."
               >
                 Aceita comentário
               </Chave>
               <Chave
                 ligado={p.permite_foto !== false}
-                onChange={(v) => onAtualizar({ permite_foto: v })}
+                onChange={(v) => atualizar({ permite_foto: v })}
                 ajuda="Mostra o botão Anexar (foto, vídeo ou documento). Se uma resposta exige anexo, aparece mesmo assim."
               >
                 Aceita anexo
               </Chave>
-              {tipo === "sim_nao" && (
+              {tipo === "sim_nao" && !registro && (
                 <Chave
                   ligado={p.plano_acao}
-                  onChange={(v) => onAtualizar({ plano_acao: v })}
+                  onChange={(v) => atualizar({ plano_acao: v })}
                   ajuda="Ao responder Não, pergunta se quer abrir chamado na Manutenção (quem aplica decide)."
                 >
                   “Não” oferece chamado p/ manutenção
                 </Chave>
               )}
-              {tipo === "sim_nao" && (
+              {tipo === "sim_nao" && !registro && (
                 <label className="flex items-start gap-2 text-sm">
                   <input
                     key={`${p.id}-peso-${p.peso}`}
@@ -190,7 +287,7 @@ export function EditorPergunta({
                     className="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
                     onBlur={(e) => {
                       const peso = Number(e.target.value);
-                      if (Number.isFinite(peso) && peso >= 0 && peso !== Number(p.peso)) onAtualizar({ peso });
+                      if (Number.isFinite(peso) && peso >= 0 && peso !== Number(p.peso)) atualizar({ peso });
                     }}
                   />
                   <span>
@@ -202,18 +299,18 @@ export function EditorPergunta({
             </div>
           </Bloco>
 
-          {tipo === "sim_nao" && p.plano_acao && (
+          {tipo === "sim_nao" && p.plano_acao && !registro && (
             <Bloco
               titulo="Campos do chamado para manutenção"
               ajuda="Prioridade, o que fazer e o local sempre aparecem. Escolha o que mais pedir quando abrir o chamado."
             >
-              <CamposDoPlano config={lerCamposPlano(p.plano_campos)} onSalvar={(c) => onAtualizar({ plano_campos: c })} />
+              <CamposDoPlano config={lerCamposPlano(p.plano_campos)} onSalvar={(c) => atualizar({ plano_campos: c })} />
             </Bloco>
           )}
 
-          {respostasPossiveis(tipo, p.opcoes).length > 0 && (
+          {!registro && respostasPossiveis(tipo, p.opcoes).length > 0 && (
             <Bloco titulo="Obrigatório conforme a resposta" ajuda="Ex.: se a resposta for Não, exigir foto.">
-              <ExigenciasPorResposta respostas={respostasPossiveis(tipo, p.opcoes)} exige={exige} onSalvar={(e) => onAtualizar({ exige: e })} />
+              <ExigenciasPorResposta respostas={respostasPossiveis(tipo, p.opcoes)} exige={exige} onSalvar={(e) => atualizar({ exige: e })} />
             </Bloco>
           )}
 
@@ -232,7 +329,7 @@ export function EditorPergunta({
             </Bloco>
           )}
 
-          {usaLocal && (
+          {usaLocal && !registro && (
             <Bloco
               titulo="Conferir item do local"
               ajuda="Na hora de responder aparece o que está cadastrado na UH (ex.: TV SAMSUNG 50'), e quem aplica avisa se encontrou outro modelo."
@@ -240,7 +337,7 @@ export function EditorPergunta({
               <select
                 className={`${inputCls} sm:max-w-xs`}
                 value={p.tipo_item_id ?? ""}
-                onChange={(e) => onAtualizar({ tipo_item_id: e.target.value || null })}
+                onChange={(e) => atualizar({ tipo_item_id: e.target.value || null })}
                 aria-label="Item do local"
               >
                 <option value="">Não confere item</option>
@@ -261,21 +358,34 @@ export function EditorPergunta({
 
           <Bloco titulo="Organização">
             <div className="grid gap-3 sm:grid-cols-2">
+              {secoes.length > 1 && onMoverSecao && (
+                <Campo rotulo="Seção" ajuda="Em qual seção a pergunta fica.">
+                  <select className={inputCls} value={p.secao_id} onChange={(e) => onMoverSecao(e.target.value)}>
+                    {secoes.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nome}
+                      </option>
+                    ))}
+                  </select>
+                </Campo>
+              )}
+              {!registro && (
               <Campo rotulo="Subárea" ajuda="Agrupa perguntas dentro da seção (ex.: Banheiro).">
                 <input
                   key={`${p.id}-g-${p.grupo ?? ""}`}
                   className={inputCls}
                   defaultValue={p.grupo ?? ""}
                   placeholder="Ex.: Bombas › Bomba 1"
-                  onBlur={(e) => (e.target.value.trim() || null) !== p.grupo && onAtualizar({ grupo: e.target.value.trim() || null })}
+                  onBlur={(e) => (e.target.value.trim() || null) !== p.grupo && atualizar({ grupo: e.target.value.trim() || null })}
                 />
               </Campo>
+              )}
               <Campo rotulo="Dica" ajuda="Texto de ajuda que aparece embaixo da pergunta.">
                 <input
                   key={`${p.id}-d-${p.dica ?? ""}`}
                   className={inputCls}
                   defaultValue={p.dica ?? ""}
-                  onBlur={(e) => (e.target.value.trim() || null) !== p.dica && onAtualizar({ dica: e.target.value.trim() || null })}
+                  onBlur={(e) => (e.target.value.trim() || null) !== p.dica && atualizar({ dica: e.target.value.trim() || null })}
                 />
               </Campo>
             </div>

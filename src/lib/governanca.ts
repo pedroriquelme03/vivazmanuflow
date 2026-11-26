@@ -141,6 +141,7 @@ export const TIPOS_ITEM = [
   "hora",
   "selecao_unica",
   "selecao_multipla",
+  "pessoa",
 ] as const;
 export type TipoItem = (typeof TIPOS_ITEM)[number];
 
@@ -157,6 +158,7 @@ export const TIPO_ITEM_LABEL: Record<TipoItem, string> = {
   hora: "Hora",
   selecao_unica: "Lista (uma opção)",
   selecao_multipla: "Lista (várias opções)",
+  pessoa: "Pessoa da equipe (colaboradores do setor)",
 };
 
 export const CARINHAS = [

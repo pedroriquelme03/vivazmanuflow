@@ -234,10 +234,11 @@ export function textoParaCaminho(texto: string | null | undefined): CaminhoFiltr
  * específico); sem ligação, o texto antigo (Suítes, Apartamentos, Áreas, Sem local).
  */
 export function rotuloOndeChecklist(
-  p: { usa_acomodacao: boolean; tipo: string },
+  p: { usa_acomodacao: boolean; tipo: string; modelo?: string | null },
   ligados: readonly string[],
   lugares: readonly LugarRef[],
 ) {
+  if (p.modelo === "registro") return "Registro (sem local)";
   if (ligados.length === 0) return rotuloAplicacao(p);
   const onde = ligados.map((id) => caminhoLugar(lugares, id)).filter(Boolean).join(", ");
   return p.usa_acomodacao ? `${onde} (escolhe o local)` : onde;

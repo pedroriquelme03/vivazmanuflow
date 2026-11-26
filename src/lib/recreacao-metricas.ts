@@ -45,6 +45,7 @@ const TEXTO_DA_CHAVE: Record<string, RegExp> = {
   publico: /^p[úu]blico/i,
   participantes: /participantes/i,
   observacoes: /^observa/i,
+  responsavel: /^respons/i,
 };
 
 export type RespostaRegistro = { chave: string | null; texto: string; valor: string | null };
@@ -61,7 +62,54 @@ export function lerRegistro(respostas: RespostaRegistro[]) {
     publico: achar("publico")?.trim() || null,
     participantes: Number.isFinite(n) && n > 0 ? Math.round(n) : 0,
     observacoes: achar("observacoes")?.trim() || null,
+    /** Quem conduziu, escolhido na pergunta "Responsável" (registros novos). */
+    responsavelInformado: achar("responsavel")?.trim() || null,
   };
+}
+
+/**
+ * Responsável da atividade: o nome escolhido na pergunta "Responsável"; nos registros
+ * antigos (sem essa pergunta), o colaborador avaliado ou quem preencheu.
+ */
+export function responsavelDoRegistro(
+  informado: string | null,
+  colaborador: { id: string | null; nome: string | null | undefined },
+  preencheu: { id: string; nome: string | null | undefined },
+) {
+  if (informado) return { responsavelId: `n:${informado.toLocaleLowerCase("pt-BR")}`, responsavel: informado };
+  if (colaborador.id) return { responsavelId: colaborador.id, responsavel: colaborador.nome || "Sem nome" };
+  return { responsavelId: `u:${preencheu.id}`, responsavel: preencheu.nome || "Sem nome" };
+}
+
+export type OcupacaoDia = Ocupacao & { data: string; uhs_ocupadas?: number | null; taxa_ocupacao?: number | null };
+
+/** Dias de `de` a `ate` (AAAA-MM-DD), sem passar por fuso. */
+export function diasDoPeriodo(de: string, ate: string) {
+  const dias: string[] = [];
+  const fim = Date.parse(`${ate}T00:00:00Z`);
+  for (let t = Date.parse(`${de}T00:00:00Z`); Number.isFinite(t) && t <= fim && dias.length < 400; t += 86_400_000) {
+    dias.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return dias;
+}
+
+/** Uma linha por dia do período: hóspedes do painel e as atividades registradas no dia. */
+export function ocupacaoDiaADia(de: string, ate: string, ocupacoes: readonly OcupacaoDia[], registros: readonly RegistroAtividade[]) {
+  const porData = new Map(ocupacoes.map((o) => [o.data, o]));
+  return diasDoPeriodo(de, ate).map((data) => {
+    const oc = porData.get(data);
+    const regs = registros.filter((r) => r.data === data);
+    return {
+      data,
+      adultos: oc?.adultos ?? null,
+      criancas: oc?.criancas ?? null,
+      hospedes: oc ? oc.adultos + oc.criancas : null,
+      uhs: oc?.uhs_ocupadas ?? null,
+      taxa: oc?.taxa_ocupacao ?? null,
+      atividades: regs.length,
+      participacoes: regs.reduce((s, r) => s + r.participantes, 0),
+    };
+  });
 }
 
 export function turnoDaHora(hora: string | null) {

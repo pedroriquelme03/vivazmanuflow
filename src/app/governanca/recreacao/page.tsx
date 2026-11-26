@@ -5,14 +5,18 @@ import { exigirGovernanca } from "@/lib/governanca-acesso";
 import { formatDataHora } from "@/lib/governanca";
 import { formatarDataCurta, hojeEmSaoPaulo } from "@/lib/checklist-inspecao";
 import {
+  DIAS_SEMANA,
   PUBLICOS,
   TURNOS,
   decimal,
+  diaDaSemana,
   filtrarRegistros,
   lerFiltrosRecreacao,
   lerRegistro,
   metricasRecreacao,
+  ocupacaoDiaADia,
   porcentagem,
+  responsavelDoRegistro,
   type FiltrosRecreacao,
   type Ocupacao,
   type RegistroAtividade,
@@ -81,7 +85,7 @@ export default async function RecreacaoPage({
       .eq("gov_secoes.processo_id", processo.id),
     supabase
       .from("gov_ocupacao_diaria")
-      .select("data, adultos, criancas, buscado_em, atualizado_no_painel")
+      .select("data, adultos, criancas, uhs_ocupadas, taxa_ocupacao, buscado_em, atualizado_no_painel")
       .gte("data", f.de)
       .lte("data", f.ate)
       .order("data"),
@@ -89,7 +93,7 @@ export default async function RecreacaoPage({
 
   const chaveDa = new Map((perguntas ?? []).map((p) => [p.id, p.chave]));
   const todos: RegistroAtividade[] = brutas.map((i) => {
-    const r = lerRegistro(
+    const { responsavelInformado, ...r } = lerRegistro(
       i.gov_respostas.map((x) => ({
         chave: (x.pergunta_id && chaveDa.get(x.pergunta_id)) || null,
         texto: x.pergunta_texto,
@@ -100,8 +104,11 @@ export default async function RecreacaoPage({
       id: i.id,
       data: i.data_referencia,
       ...r,
-      responsavelId: i.camareira_id ?? `u:${i.inspetor_id}`,
-      responsavel: i.gov_camareiras?.nome ?? i.usuarios?.nome ?? "Sem nome",
+      ...responsavelDoRegistro(
+        responsavelInformado,
+        { id: i.camareira_id, nome: i.gov_camareiras?.nome },
+        { id: i.inspetor_id, nome: i.usuarios?.nome },
+      ),
     };
   });
   const registros = filtrarRegistros(todos, f);
@@ -118,6 +125,9 @@ export default async function RecreacaoPage({
     a[1].localeCompare(b[1]),
   );
   const ultimaOcupacao = (ocupacoes ?? []).at(-1);
+  const diaADia = ocupacaoDiaADia(f.de, f.ate, ocupacoes ?? [], registros);
+  const diasComHospedes = diaADia.filter((d) => d.hospedes !== null);
+  const somaDe = (campo: "adultos" | "criancas" | "hospedes") => diasComHospedes.reduce((s, d) => s + (d[campo] ?? 0), 0);
   const algumFiltro = Boolean(f.atividade || f.responsavel || f.publico || f.turno);
 
   return (
@@ -284,6 +294,43 @@ export default async function RecreacaoPage({
           </div>
         </>
       )}
+
+      <div className="mt-4">
+        <Bloco titulo="Ocupação dia a dia">
+          <p className="-mt-2 mb-3 text-xs text-slate-500">
+            Hóspedes de cada dia, guardados do painel operacional (13h e 17h). Use o período lá em cima para ver o mês.
+          </p>
+          <Tabela
+            cabecalho={["Dia", "Adultos", "Crianças", "Hóspedes", "UHs ocupadas", "Ocupação", "Atividades", "Participações"]}
+            linhas={[
+              ...diaADia.map((d) => [
+                `${formatarDataCurta(d.data)} · ${DIAS_SEMANA[diaDaSemana(d.data)]}`,
+                d.adultos ?? "–",
+                d.criancas ?? "–",
+                d.hospedes ?? <span className="text-amber-700">sem dado</span>,
+                d.uhs ?? "–",
+                d.taxa !== null ? porcentagem(d.taxa / 100) : "–",
+                d.atividades,
+                d.participacoes,
+              ]),
+              ...(diasComHospedes.length > 1
+                ? [
+                    [
+                      <b key="media">Média ({diasComHospedes.length} dias)</b>,
+                      decimal(somaDe("adultos") / diasComHospedes.length, 0),
+                      decimal(somaDe("criancas") / diasComHospedes.length, 0),
+                      <b key="hospedes">{decimal(somaDe("hospedes") / diasComHospedes.length, 0)}</b>,
+                      "",
+                      "",
+                      diaADia.reduce((s, d) => s + d.atividades, 0),
+                      diaADia.reduce((s, d) => s + d.participacoes, 0),
+                    ],
+                  ]
+                : []),
+            ]}
+          />
+        </Bloco>
+      </div>
     </GovernancaShell>
   );
 }

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   basePublico,
   diaDaSemana,
+  diasDoPeriodo,
+  ocupacaoDiaADia,
+  responsavelDoRegistro,
   filtrarRegistros,
   lerFiltrosRecreacao,
   lerRegistro,
@@ -41,7 +44,7 @@ describe("lerRegistro", () => {
       { chave: null, texto: "Público", valor: "Adulto" },
       { chave: "participantes", texto: "Quantos?", valor: "12" },
     ]);
-    expect(r).toEqual({ atividade: "Yoga", hora: "09:30", publico: "Adulto", participantes: 12, observacoes: null });
+    expect(r).toEqual({ atividade: "Yoga", hora: "09:30", publico: "Adulto", participantes: 12, observacoes: null, responsavelInformado: null });
   });
 
   it("número inválido ou negativo vira 0", () => {
@@ -140,5 +143,47 @@ describe("filtros", () => {
     expect(filtrarRegistros(regs, { ...base, atividade: "Yoga" }).map((r) => r.id)).toEqual(["c"]);
     expect(filtrarRegistros(regs, { ...base, responsavel: "r2" }).map((r) => r.id)).toEqual(["b"]);
     expect(filtrarRegistros(regs, { ...base, de: "2026-10-01" })).toHaveLength(2);
+  });
+});
+
+describe("responsável do registro", () => {
+  it("vale o nome escolhido na pergunta Responsável", () => {
+    expect(lerRegistro([{ chave: "responsavel", texto: "Responsável", valor: " Jujuba " }]).responsavelInformado).toBe("Jujuba");
+    expect(lerRegistro([{ chave: null, texto: "Responsável pela atividade", valor: "Tio Léo" }]).responsavelInformado).toBe("Tio Léo");
+    expect(responsavelDoRegistro("Jujuba", { id: "c1", nome: "Outra" }, { id: "u1", nome: "Líder" })).toEqual({
+      responsavelId: "n:jujuba",
+      responsavel: "Jujuba",
+    });
+  });
+
+  it("registro antigo: o colaborador avaliado ou quem preencheu", () => {
+    expect(responsavelDoRegistro(null, { id: "c1", nome: "Carla" }, { id: "u1", nome: "Líder" })).toEqual({
+      responsavelId: "c1",
+      responsavel: "Carla",
+    });
+    expect(responsavelDoRegistro(null, { id: null, nome: null }, { id: "u1", nome: "Líder" })).toEqual({
+      responsavelId: "u:u1",
+      responsavel: "Líder",
+    });
+  });
+});
+
+describe("ocupação dia a dia", () => {
+  it("lista todos os dias do período, inclusive virada de mês", () => {
+    expect(diasDoPeriodo("2026-10-30", "2026-11-02")).toEqual(["2026-10-30", "2026-10-31", "2026-11-01", "2026-11-02"]);
+    expect(diasDoPeriodo("2026-11-02", "2026-11-01")).toEqual([]);
+  });
+
+  it("junta hóspedes do painel com as atividades do dia", () => {
+    const linhas = ocupacaoDiaADia(
+      "2026-10-01",
+      "2026-10-02",
+      [{ data: "2026-10-01", adultos: 323, criancas: 123, uhs_ocupadas: 150, taxa_ocupacao: 88.2 }],
+      [reg({ data: "2026-10-01", participantes: 10 }), reg({ data: "2026-10-01", participantes: 5 })],
+    );
+    expect(linhas).toEqual([
+      { data: "2026-10-01", adultos: 323, criancas: 123, hospedes: 446, uhs: 150, taxa: 88.2, atividades: 2, participacoes: 15 },
+      { data: "2026-10-02", adultos: null, criancas: null, hospedes: null, uhs: null, taxa: null, atividades: 0, participacoes: 0 },
+    ]);
   });
 });
