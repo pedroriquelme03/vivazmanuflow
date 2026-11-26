@@ -30,9 +30,10 @@ import { notaPonderada, ocultos, textoDaResposta, type Dependencia } from "@/lib
 import { previstoNoLocal, type ItemLocal, type TipoItemPatrimonio } from "@/lib/checklist-patrimonio";
 import { compararNumeroUh } from "@/lib/mapa-uhs";
 import { passoAvaliado } from "@/lib/checklist-avaliado";
-import { ehRegistro, pessoaPadrao, pessoasDoSetor } from "@/lib/checklist-modelo";
+import { ehRegistro, pessoasDoSetor } from "@/lib/checklist-modelo";
 import { caminhoLugar, localNoChecklist, rotuloOndeChecklist, type Lugar } from "@/lib/checklist-lugares";
 import { extrasDoBanco, extrasParaGravar, lerCamposPlano } from "@/lib/checklist-plano";
+import { ehOpcaoNova, limparOpcao, opcaoExistente } from "@/lib/checklist-opcoes";
 import { EscolhaChecklist } from "./EscolhaChecklist";
 import { PassoDados } from "./PassoDados";
 import { PerguntaItem, respostaVazia, type RespostaLocal } from "./PerguntaItem";
@@ -270,18 +271,13 @@ export function NovaInspecao({
     return pessoasDoSetor(camareiras, q.pessoas_setor_id ?? processo?.setor_id);
   }
 
-  /** Respostas em branco; quem preenche já vem marcado nas perguntas de pessoa. */
-  function respostasIniciais(p: ProcessoCompleto, anteriores: Record<string, RespostaLocal> = {}) {
+  /**
+   * Respostas em branco. A pergunta de pessoa (ex.: Responsável) também começa vazia:
+   * quem preenche costuma lançar as atividades da equipe a partir da folha do dia.
+   */
+  function respostasIniciais(p: ProcessoCompleto) {
     const init: Record<string, RespostaLocal> = {};
-    p.secoes.forEach((s) =>
-      s.gov_perguntas.forEach((q) => {
-        init[q.id] = respostaVazia();
-        if (tipoItem(q.tipo) === "pessoa") {
-          // No registro seguinte, repete quem foi escolhido no anterior.
-          init[q.id].valor = anteriores[q.id]?.valor || pessoaPadrao(eu, camareiras, q.pessoas_setor_id ?? p.setor_id);
-        }
-      }),
-    );
+    p.secoes.forEach((s) => s.gov_perguntas.forEach((q) => (init[q.id] = respostaVazia())));
     return init;
   }
 
@@ -566,6 +562,19 @@ export function NovaInspecao({
     );
   }
 
+  /** Lista da pergunta que ganhou opção nova (para o próximo registro já mostrar). */
+  function atualizarOpcoes(perguntaId: string, opcoes: string[]) {
+    setProcesso((atual) =>
+      atual && {
+        ...atual,
+        secoes: atual.secoes.map((s) => ({
+          ...s,
+          gov_perguntas: s.gov_perguntas.map((q) => (q.id === perguntaId ? { ...q, opcoes } : q)),
+        })),
+      },
+    );
+  }
+
   /** Grava as respostas e os planos de ação da seção, trocando o que já estava salvo dela. */
   async function salvarSecao(secao: SecaoComPerguntas) {
     setErro(null);
@@ -598,7 +607,9 @@ export function NovaInspecao({
               ? r.selecionadas.length
                 ? JSON.stringify(r.selecionadas)
                 : null
-              : r.valor.trim() || null;
+              : tipo === "selecao_unica" && q.aceita_nova_opcao
+                ? (opcaoExistente(q.opcoes, r.valor) ?? (limparOpcao(r.valor) || null))
+                : r.valor.trim() || null;
         }
         linhas.push({
           inspecao_id: id,
@@ -661,6 +672,20 @@ export function NovaInspecao({
         if (e3) throw e3;
       }
 
+      // Opção nova digitada numa lista aberta: entra na lista, para aparecer nos próximos.
+      // Se falhar, a resposta já está salva; só não vira opção.
+      for (const q of secao.gov_perguntas) {
+        const r = respostas[q.id];
+        if (escondidos.perguntas.has(q.id) || !q.aceita_nova_opcao || tipoItem(q.tipo) !== "selecao_unica") continue;
+        if (!r || r.resposta === "na" || !ehOpcaoNova(q.opcoes, r.valor)) continue;
+        const { data: opcoes, error: eOpcao } = await supabase.rpc("gov_adicionar_opcao", {
+          p_pergunta_id: q.id,
+          p_opcao: limparOpcao(r.valor),
+        });
+        if (eOpcao) console.warn("Opção nova não entrou na lista:", eOpcao.message);
+        else if (opcoes) atualizarOpcoes(q.id, opcoes);
+      }
+
       if (Object.keys(fotos).length > 0) {
         setRespostas((prev) => {
           const prox = { ...prev };
@@ -693,7 +718,7 @@ export function NovaInspecao({
     setInspecaoIdFinal(null);
     setChamadosAbertos(null);
     setErro(null);
-    const init = respostasIniciais(processo, respostas);
+    const init = respostasIniciais(processo);
     setRespostas(init);
     const inicio = ocultos(processo.dependencias, init, mapaPerguntas(processo.secoes));
     setSecaoIndex(Math.max(0, processo.secoes.findIndex((s) => temItemVisivel(s, inicio))));

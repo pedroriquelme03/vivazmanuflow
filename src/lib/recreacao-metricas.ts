@@ -25,6 +25,8 @@ export type RegistroAtividade = {
   responsavelId: string | null;
   responsavel: string;
   observacoes: string | null;
+  /** Quem preencheu o registro no sistema (pode não ser o responsável). */
+  lancadoPor?: string | null;
 };
 
 export type Ocupacao = { adultos: number; criancas: number };

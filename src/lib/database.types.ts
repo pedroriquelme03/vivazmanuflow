@@ -1605,6 +1605,7 @@ export type Database = {
           permite_foto: boolean
           plano_campos: Json
           pessoas_setor_id: string | null
+          aceita_nova_opcao: boolean
           tipo_item_id: string | null
           exige: Json
           tipo: string
@@ -1627,6 +1628,7 @@ export type Database = {
           permite_foto?: boolean
           plano_campos?: Json
           pessoas_setor_id?: string | null
+          aceita_nova_opcao?: boolean
           tipo_item_id?: string | null
           exige?: Json
           tipo?: string
@@ -1649,6 +1651,7 @@ export type Database = {
           permite_foto?: boolean
           plano_campos?: Json
           pessoas_setor_id?: string | null
+          aceita_nova_opcao?: boolean
           tipo_item_id?: string | null
           exige?: Json
           tipo?: string
@@ -2092,6 +2095,10 @@ export type Database = {
           p_propriedade_id?: string
         }
         Returns: string
+      }
+      gov_adicionar_opcao: {
+        Args: { p_pergunta_id: string; p_opcao: string }
+        Returns: string[]
       }
       gov_meu_colaborador_no_checklist: {
         Args: { p_processo_id: string }

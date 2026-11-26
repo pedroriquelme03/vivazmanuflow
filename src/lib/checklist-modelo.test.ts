@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ehRegistro, modeloDo, mover, novasOrdens, pessoaPadrao, pessoasDoSetor } from "./checklist-modelo";
+import { ehRegistro, modeloDo, mover, novasOrdens, pessoasDoSetor } from "./checklist-modelo";
 
 describe("modelo", () => {
   it("sem modelo (ou estranho) é checklist", () => {
@@ -13,7 +13,7 @@ describe("modelo", () => {
 describe("pessoas do setor", () => {
   const equipe = [
     { nome: "Carla", setor_id: "rec" },
-    { nome: "Bruno", setor_id: "rec", usuario_id: "u-bruno" },
+    { nome: "Bruno", setor_id: "rec" },
     { nome: "carla", setor_id: "rec" },
     { nome: "Inativo", setor_id: "rec", ativo: false },
     { nome: "Ana", setor_id: "gov" },
@@ -23,12 +23,6 @@ describe("pessoas do setor", () => {
     expect(pessoasDoSetor(equipe, "rec")).toEqual(["Bruno", "Carla"]);
     expect(pessoasDoSetor(equipe, "gov")).toEqual(["Ana"]);
     expect(pessoasDoSetor(equipe, null)).toEqual([]);
-  });
-
-  it("quem preenche vem marcado se estiver na lista (pela conta ou pelo nome)", () => {
-    expect(pessoaPadrao({ id: "u-bruno", nome: "Bruno S." }, equipe, "rec")).toBe("Bruno");
-    expect(pessoaPadrao({ id: "x", nome: "CARLA" }, equipe, "rec")).toBe("Carla");
-    expect(pessoaPadrao({ id: "x", nome: "Ana" }, equipe, "rec")).toBe("");
   });
 });
 

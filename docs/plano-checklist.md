@@ -25,6 +25,7 @@
 | `20261116120000_checklist_locais_arvore.sql` | Árvore de locais (Unidade → Categoria → Tipo → Classificação → Local), ficha por categoria, etiquetas de setor, checklist ligado à árvore; exemplos das duas unidades | Rodado |
 | `20261116130000_checklist_grupos_item.sql` | Grupos de itens editáveis (criar "Máquinas" etc.); tipo de item aponta para o grupo | Rodado |
 | `20261126120000_checklist_modelo_registro.sql` | Modelo do checklist (Checklist ou Registro); pergunta do tipo Pessoa da equipe (puxa os colaboradores de um setor); Recreação vira Registro com o Responsável em 2º | Rodado |
+| `20261126130000_checklist_lista_aberta.sql` | Lista que aceita opção nova (digita, filtra e a nova entra na lista); registro da Recreação sem comentário, anexo só em Observações | Rodado |
 
 Sem SQL (só código): Cadastros da Manutenção/TI para o líder (cada um só o próprio sistema;
 Solicitações só para a TI), relatórios com filtros, telas novas de Equipe e Cadastros.
