@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   CARINHAS,
   tipoItem,
@@ -14,6 +14,7 @@ import { camposDoPlano, lerCamposPlano, planoFaltando, type ExtrasPlano } from "
 import { ACEITA_ANEXO, MAX_ANEXO_BYTES, nomeDoAnexo, tipoAnexo } from "@/lib/checklist-anexo";
 import { inputCls, labelCls } from "../ui";
 import { Inicial } from "./PassoDados";
+import { filtrarOpcoes, limparOpcao, opcaoExistente } from "@/lib/checklist-opcoes";
 
 export type PlanoLocal = {
   prioridade: Prioridade;
@@ -94,6 +95,8 @@ export function PerguntaItem({
   const [anexoErro, setAnexoErro] = useState<string | null>(null);
   const tipo = tipoItem(pergunta.tipo);
   const na = valor.resposta === "na";
+  // Lista aberta: busca enquanto digita e aceita opção nova.
+  const listaAberta = tipo === "selecao_unica" && Boolean(pergunta.aceita_nova_opcao);
   // O que a resposta escolhida exige (configurado no checklist) e o que ainda falta.
   const exigidos = complementosExigidos({ tipo, exige: pergunta.exige }, valor);
   const faltando = complementosFaltando({ tipo, exige: pergunta.exige }, valor);
@@ -292,7 +295,9 @@ export function PerguntaItem({
 
         {tipo === "pessoa" && <EscolhaPessoa pessoas={pessoas} valor={valor.valor} bloqueado={na} onEscolher={setValor} />}
 
-        {usaListaSuspensa(tipo, pergunta.opcoes) && (
+        {listaAberta && <ListaComBusca opcoes={pergunta.opcoes} valor={valor.valor} bloqueado={na} onEscolher={setValor} />}
+
+        {usaListaSuspensa(tipo, pergunta.opcoes) && !listaAberta && (
           <select
             className={inputCls}
             disabled={na}
@@ -308,7 +313,7 @@ export function PerguntaItem({
           </select>
         )}
 
-        {tipo === "selecao_unica" && !usaListaSuspensa(tipo, pergunta.opcoes) && (
+        {tipo === "selecao_unica" && !usaListaSuspensa(tipo, pergunta.opcoes) && !listaAberta && (
           <div className="space-y-1.5">
             {pergunta.opcoes.map((op) => (
               <label
@@ -621,6 +626,90 @@ function EscolhaPessoa({
           {valor === nome && <span className="ml-auto text-brand-600">✓</span>}
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Lista aberta: digita e as opções vão filtrando (sem acento e sem maiúscula). Se não
+ * tiver, usa o que foi digitado; a opção nova entra na lista quando salvar.
+ */
+function ListaComBusca({
+  opcoes,
+  valor,
+  bloqueado,
+  onEscolher,
+}: {
+  opcoes: readonly string[];
+  valor: string;
+  bloqueado: boolean;
+  onEscolher: (opcao: string) => void;
+}) {
+  const [aberta, setAberta] = useState(false);
+  const idLista = useId();
+  const existente = opcaoExistente(opcoes, valor);
+  const nova = existente ? "" : limparOpcao(valor);
+  // Já escolheu uma da lista: ao abrir de novo mostra todas, para trocar fácil.
+  const sugestoes = existente === valor ? [...opcoes] : filtrarOpcoes(opcoes, valor);
+
+  function escolher(opcao: string) {
+    onEscolher(opcao);
+    setAberta(false);
+  }
+
+  return (
+    <div>
+      <input
+        className={inputCls}
+        role="combobox"
+        aria-expanded={aberta}
+        aria-controls={idLista}
+        aria-autocomplete="list"
+        disabled={bloqueado}
+        value={valor}
+        placeholder="Digite para buscar (ou escreva uma nova)"
+        onFocus={() => setAberta(true)}
+        onChange={(e) => {
+          onEscolher(e.target.value);
+          setAberta(true);
+        }}
+        onBlur={() => {
+          setAberta(false);
+          // Escreveu igual a uma da lista: fica a grafia da lista.
+          if (existente && existente !== valor) onEscolher(existente);
+        }}
+      />
+      {aberta && (nova || sugestoes.length > 0) && (
+        <ul id={idLista} role="listbox" className="mt-1 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-sm">
+          {nova && (
+            <li>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => escolher(nova)}
+                className="w-full px-3 py-2.5 text-left text-sm font-semibold text-brand-700 hover:bg-brand-50"
+              >
+                + Usar “{nova}” (nova)
+              </button>
+            </li>
+          )}
+          {sugestoes.map((o) => (
+            <li key={o}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={o === valor}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => escolher(o)}
+                className={`w-full px-3 py-2.5 text-left text-sm hover:bg-slate-50 ${o === valor ? "font-semibold text-brand-700" : "text-slate-700"}`}
+              >
+                {o}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!aberta && nova && <p className="mt-1 text-xs text-brand-700">Nova opção: entra na lista quando salvar.</p>}
     </div>
   );
 }

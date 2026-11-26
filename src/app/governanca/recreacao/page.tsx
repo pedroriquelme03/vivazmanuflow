@@ -109,6 +109,7 @@ export default async function RecreacaoPage({
         { id: i.camareira_id, nome: i.gov_camareiras?.nome },
         { id: i.inspetor_id, nome: i.usuarios?.nome },
       ),
+      lancadoPor: i.usuarios?.nome ?? null,
     };
   });
   const registros = filtrarRegistros(todos, f);
@@ -275,7 +276,7 @@ export default async function RecreacaoPage({
           <div className="mt-4">
             <Bloco titulo="Registros">
               <Tabela
-                cabecalho={["Data", "Hora", "Atividade", "Público", "Part.", "Responsável", ""]}
+                cabecalho={["Data", "Hora", "Atividade", "Público", "Part.", "Responsável", "Lançado por", ""]}
                 linhas={[...registros]
                   .sort((a, b) => b.data.localeCompare(a.data) || (b.hora ?? "").localeCompare(a.hora ?? ""))
                   .map((r) => [
@@ -285,6 +286,7 @@ export default async function RecreacaoPage({
                     r.publico ?? "Não informado",
                     r.participantes,
                     r.responsavel,
+                    r.lancadoPor ?? "–",
                     <Link key={r.id} href={`/governanca/inspecao/${r.id}`} className="text-brand-700 hover:underline print:hidden">
                       Ver
                     </Link>,

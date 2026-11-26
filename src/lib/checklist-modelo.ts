@@ -29,7 +29,7 @@ export function ehRegistro(p: { modelo?: string | null } | null | undefined) {
   return modeloDo(p) === "registro";
 }
 
-type ColaboradorRef = { nome: string; setor_id: string; ativo?: boolean; usuario_id?: string | null };
+type ColaboradorRef = { nome: string; setor_id: string; ativo?: boolean };
 
 /**
  * Opções da pergunta "Pessoa da equipe": os colaboradores ativos do setor escolhido
@@ -47,19 +47,6 @@ export function pessoasDoSetor(colaboradores: readonly ColaboradorRef[], setorId
       return true;
     })
     .sort((a, b) => a.localeCompare(b, "pt-BR"));
-}
-
-/** Quem está preenchendo já vem marcado, se estiver na lista (pela conta ou pelo nome). */
-export function pessoaPadrao(
-  eu: { id: string; nome: string },
-  colaboradores: readonly ColaboradorRef[],
-  setorId: string | null | undefined,
-) {
-  const doSetor = colaboradores.filter((c) => c.setor_id === setorId && c.ativo !== false);
-  const pelaConta = doSetor.find((c) => c.usuario_id && c.usuario_id === eu.id);
-  if (pelaConta) return pelaConta.nome.trim();
-  const peloNome = doSetor.find((c) => c.nome.trim().toLocaleLowerCase("pt-BR") === eu.nome.trim().toLocaleLowerCase("pt-BR"));
-  return peloNome?.nome.trim() ?? "";
 }
 
 /** Muda a posição de um item numa lista (para subir, descer e arrastar perguntas). */

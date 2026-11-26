@@ -111,8 +111,9 @@ export function EditorPergunta({
   const resumo = [
     p.obrigatoria ? "Obrigatória" : "Opcional",
     p.permite_na && "Aceita N/A",
-    p.permite_comentario === false && "Sem comentário",
-    p.permite_foto === false && "Sem foto",
+    p.permite_comentario !== false && "Aceita comentário",
+    p.permite_foto !== false && "Aceita anexo",
+    tipo === "selecao_unica" && p.aceita_nova_opcao && "Aceita opção nova",
     tipo === "sim_nao" && p.plano_acao && "Chamado p/ manutenção no “Não”",
     tipo === "sim_nao" &&
       p.plano_acao &&
@@ -227,8 +228,8 @@ export function EditorPergunta({
                   />
                 </label>
                 <p className="text-xs text-slate-500">
-                  Aparecem os colaboradores desse setor (Cadastros › Colaboradores). Quem estiver preenchendo e estiver na lista já
-                  vem marcado.
+                  Aparecem os colaboradores desse setor (Cadastros › Colaboradores). Quem preenche escolhe da lista; não precisa
+                  ser a mesma pessoa.
                 </p>
               </div>
             )}
@@ -240,6 +241,17 @@ export function EditorPergunta({
                 onRenomear={onRenomearOpcao}
                 onRemover={onRemoverOpcao}
               />
+            )}
+            {tipo === "selecao_unica" && (
+              <div className="mt-3">
+                <Chave
+                  ligado={Boolean(p.aceita_nova_opcao)}
+                  onChange={(v) => atualizar({ aceita_nova_opcao: v })}
+                  ajuda="Quem preenche digita e a lista vai filtrando. Se não achar, escreve a opção e ela entra na lista para as próximas vezes."
+                >
+                  Pode digitar uma opção nova
+                </Chave>
+              </div>
             )}
           </Bloco>
 
