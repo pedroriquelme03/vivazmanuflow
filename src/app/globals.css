@@ -16,17 +16,20 @@
   --color-brand-800: #155e75;
 }
 
-/* Ambiente Checklist: verde esmeralda em botões, destaques e estados. A logo fica de fora. */
+/*
+ * Ambiente Checklist: rosa antigo em botões, destaques e estados. A logo fica de fora.
+ * O tom do meio (#b05a7e) é o dos botões; o 700 mais escuro é o do texto, para ler bem no branco.
+ */
 [data-ambiente="checklist"] {
-  --color-brand-50: #ecfdf5;
-  --color-brand-100: #d1fae5;
-  --color-brand-200: #a7f3d0;
-  --color-brand-300: #6ee7b7;
-  --color-brand-400: #34d399;
-  --color-brand-500: #10b981;
-  --color-brand-600: #059669;
-  --color-brand-700: #047857;
-  --color-brand-800: #065f46;
+  --color-brand-50: #fbf5f7;
+  --color-brand-100: #f5e6ec;
+  --color-brand-200: #ebcdd9;
+  --color-brand-300: #dba8bd;
+  --color-brand-400: #c98aa4;
+  --color-brand-500: #bc6d8e;
+  --color-brand-600: #b05a7e;
+  --color-brand-700: #974568;
+  --color-brand-800: #7c3656;
 }
 
 /* Ambiente TI: mesma marca, grafite nos botões e destaques. A logo fica de fora. */

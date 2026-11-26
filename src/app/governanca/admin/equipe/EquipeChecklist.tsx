@@ -168,7 +168,7 @@ export function EquipeChecklist({
           <button
             type="button"
             onClick={() => abrirRascunhoEmail(conviteHref)}
-            className="mt-2 cursor-pointer rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+            className="mt-2 cursor-pointer rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-700"
           >
             Abrir e-mail no Outlook
           </button>

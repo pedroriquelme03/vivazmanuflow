@@ -26,7 +26,7 @@ const ROLE_BADGE: Record<Perfil["role"], string> = {
 const FUNDO: Record<PainelEquipe, string> = {
   manutencao: "bg-[#063b45]",
   ti: "bg-[#1E293B]",
-  checklist: "bg-[#064e3b]",
+  checklist: "bg-[#4d2238]",
 };
 
 type NavItem = {
