@@ -6,7 +6,8 @@ const atividades = ["Arco e flecha", "Pif paf", "Piquenique", "Caça ao tesouro"
 describe("lista que aceita opção nova", () => {
   it("compara sem acento, maiúscula e espaço sobrando", () => {
     expect(normalizarOpcao("  Caça   ao TESOURO ")).toBe("caca ao tesouro");
-    expect(limparOpcao("  Nova   atividade  ")).toBe("Nova atividade");
+    expect(limparOpcao("  nova   atividade  ")).toBe("Nova atividade");
+    expect(limparOpcao("água viva")).toBe("Água viva");
     expect(limparOpcao("x".repeat(90))).toHaveLength(80);
   });
 

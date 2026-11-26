@@ -13,9 +13,10 @@ export function normalizarOpcao(texto: string) {
     .toLocaleLowerCase("pt-BR");
 }
 
-/** Texto limpo para gravar como opção nova (espaços juntos, no máximo 80 letras). */
+/** Texto limpo para gravar como opção nova: espaços juntos, primeira letra maiúscula, até 80 letras. */
 export function limparOpcao(texto: string) {
-  return texto.replace(/\s+/g, " ").trim().slice(0, 80);
+  const limpo = texto.replace(/\s+/g, " ").trim().slice(0, 80);
+  return limpo.charAt(0).toLocaleUpperCase("pt-BR") + limpo.slice(1);
 }
 
 /** A opção da lista igual ao que foi digitado (ignorando acento e maiúscula), se houver. */

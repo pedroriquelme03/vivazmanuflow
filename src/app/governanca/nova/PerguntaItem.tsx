@@ -681,18 +681,6 @@ function ListaComBusca({
       />
       {aberta && (nova || sugestoes.length > 0) && (
         <ul id={idLista} role="listbox" className="mt-1 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-sm">
-          {nova && (
-            <li>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => escolher(nova)}
-                className="w-full px-3 py-2.5 text-left text-sm font-semibold text-brand-700 hover:bg-brand-50"
-              >
-                + Usar “{nova}” (nova)
-              </button>
-            </li>
-          )}
           {sugestoes.map((o) => (
             <li key={o}>
               <button
@@ -707,6 +695,18 @@ function ListaComBusca({
               </button>
             </li>
           ))}
+          {nova && (
+            <li>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => escolher(nova)}
+                className="w-full px-3 py-2.5 text-left text-sm font-semibold text-brand-700 hover:bg-brand-50"
+              >
+                + Usar “{nova}” (nova)
+              </button>
+            </li>
+          )}
         </ul>
       )}
       {!aberta && nova && <p className="mt-1 text-xs text-brand-700">Nova opção: entra na lista quando salvar.</p>}
