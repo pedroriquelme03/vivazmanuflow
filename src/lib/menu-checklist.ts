@@ -8,8 +8,13 @@ export type AcessoChecklist = "todos" | "equipe" | "admin" | "governanca" | "rel
  *   - recreacao: vê as métricas da Recreação (líder do setor).
  * O admin vê tudo.
  */
-export type AcessosSetor = { governanca: boolean; recreacao: boolean };
-export const SEM_ACESSOS_SETOR: AcessosSetor = { governanca: false, recreacao: false };
+export type AcessosSetor = {
+  governanca: boolean;
+  recreacao: boolean;
+  /** A pessoa está no setor Governança (Checklist › Setores): o Checklist dela fica rosa. */
+  corGovernanca?: boolean;
+};
+export const SEM_ACESSOS_SETOR: AcessosSetor = { governanca: false, recreacao: false, corGovernanca: false };
 
 export type ItemChecklist = {
   href: string;

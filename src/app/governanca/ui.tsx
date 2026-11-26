@@ -17,6 +17,7 @@ export const btnSecundario = `${btnBase} border border-slate-300 bg-white text-s
 export const cardCls = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 
 const ABAS_RELATORIOS = [
+  { valor: "dia", rotulo: "Resumo do dia", href: "/governanca/admin/relatorios/dia", soAdmin: true },
   { valor: "indicadores", rotulo: "Indicadores", href: "/governanca/admin/relatorios", soAdmin: true },
   { valor: "fechamento", rotulo: "Fechamento do mês", href: "/governanca/admin/fechamento", soAdmin: true },
   { valor: "recreacao", rotulo: "Recreação", href: "/governanca/recreacao", soAdmin: false },

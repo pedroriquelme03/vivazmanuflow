@@ -29,6 +29,11 @@ const FUNDO: Record<PainelEquipe, string> = {
   checklist: "bg-[#064e3b]",
 };
 
+/** Fundo do menu: no Checklist, quem é da Governança vê rosa antigo escuro. */
+function fundoDo(ambiente: PainelEquipe, acessos?: AcessosSetor) {
+  return ambiente === "checklist" && acessos?.corGovernanca ? "bg-[#4d2238]" : FUNDO[ambiente];
+}
+
 type NavItem = {
   href: string;
   rotulo: string;
@@ -294,7 +299,7 @@ export function AdminSidebar({
   }, [ambiente, ti, pathname, router]);
 
   return (
-    <aside className={`flex w-72 shrink-0 flex-col text-white ${FUNDO[ambiente]} ${className}`}>
+    <aside className={`flex w-72 shrink-0 flex-col text-white ${fundoDo(ambiente, acessos)} ${className}`}>
       <div className="px-5 pt-5">
         <div className="flex items-center gap-3">
           <BrandMark
@@ -409,6 +414,8 @@ export function PainelShell({
     <div
       className="flex h-dvh overflow-hidden"
       data-ambiente={ambiente}
+      // Rosa só para quem está no setor Governança (globals.css).
+      data-cor={ambiente === "checklist" && acessos?.corGovernanca ? "governanca" : undefined}
     >
       <div className="hidden md:flex">
         <AdminSidebar
@@ -494,7 +501,7 @@ function MobileBar({
   return (
     <>
       <div
-        className={`shrink-0 pt-[env(safe-area-inset-top)] text-white shadow-md md:hidden ${FUNDO[ambiente]}`}
+        className={`shrink-0 pt-[env(safe-area-inset-top)] text-white shadow-md md:hidden ${fundoDo(ambiente, acessos)}`}
       >
         <div className="flex h-20 items-center gap-3 px-3">
           <button

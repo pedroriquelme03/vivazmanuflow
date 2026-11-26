@@ -20,6 +20,7 @@ import {
   tipoItem,
   type Acomodacao,
   type Camareira,
+  type Pergunta,
   type Prioridade,
   type Processo,
   type SecaoComPerguntas,
@@ -32,7 +33,8 @@ import { compararNumeroUh } from "@/lib/mapa-uhs";
 import { passoAvaliado } from "@/lib/checklist-avaliado";
 import { ehRegistro, pessoasDoSetor } from "@/lib/checklist-modelo";
 import { caminhoLugar, localNoChecklist, rotuloOndeChecklist, type Lugar } from "@/lib/checklist-lugares";
-import { extrasDoBanco, extrasParaGravar, lerCamposPlano } from "@/lib/checklist-plano";
+import { extrasDoBanco, extrasParaGravar, lerCamposPlano, planoFaltando } from "@/lib/checklist-plano";
+import { idUnico } from "@/lib/id-unico";
 import { ehOpcaoNova, limparOpcao, opcaoExistente } from "@/lib/checklist-opcoes";
 import { EscolhaChecklist } from "./EscolhaChecklist";
 import { PassoDados } from "./PassoDados";
@@ -93,6 +95,9 @@ export type RascunhoInspecao = {
       por_que?: string | null;
       como?: string | null;
       custo?: number | null;
+      fotos?: string[] | null;
+      demanda_id?: string | null;
+      chamado_token?: string | null;
     } | null;
   }[];
 };
@@ -133,6 +138,9 @@ function respostaDoRascunho(r: RascunhoInspecao["respostas"][number]): RespostaL
           quem_pediu: r.plano.quem_pediu ?? "",
           detalhes: r.plano.observacao ?? "",
           extras: extrasDoBanco(r.plano),
+          fotos: (r.plano.fotos ?? []).map((url) => ({ arquivo: null, url })),
+          demandaId: r.plano.demanda_id ?? null,
+          token: r.plano.chamado_token ?? null,
         }
       : null,
   };
@@ -501,6 +509,18 @@ export function NovaInspecao({
     return supabase.storage.from(BUCKET_GOVERNANCA).getPublicUrl(caminho).data.publicUrl;
   }
 
+  /** Foto do chamado: comprimida, num nome único dentro da pasta do checklist. */
+  async function enviarFotoChamado(inspecaoId: string, perguntaId: string, arquivo: File) {
+    const final = await comprimirImagem(arquivo);
+    const ext = final.type === "image/jpeg" ? "jpg" : extensao(final.name) || "jpg";
+    const caminho = `${inspecaoId}/chamado-${perguntaId}-${idUnico()}.${ext}`;
+    const { error } = await supabase.storage
+      .from(BUCKET_GOVERNANCA)
+      .upload(caminho, await final.arrayBuffer(), { contentType: final.type || "image/jpeg", upsert: true });
+    if (error) return null;
+    return supabase.storage.from(BUCKET_GOVERNANCA).getPublicUrl(caminho).data.publicUrl;
+  }
+
   /** Resposta da pergunta que identifica o checklist (ex.: o nome do evento). */
   function identificacao() {
     const id = processo?.identificador_pergunta_id;
@@ -646,6 +666,19 @@ export function NovaInspecao({
         .select("id, pergunta_id");
       if (e2) throw e2;
 
+      // Fotos do chamado: as novas sobem agora; as já salvas continuam.
+      const fotosChamado: Record<string, string[]> = {};
+      for (const perguntaId of ids) {
+        const plano = respostas[perguntaId]?.plano;
+        if (!plano || respostas[perguntaId]?.resposta !== "nao" || plano.fotos.length === 0) continue;
+        const urls: string[] = [];
+        for (const foto of plano.fotos) {
+          const url = foto.arquivo ? await enviarFotoChamado(id, perguntaId, foto.arquivo) : foto.url;
+          if (url?.startsWith("http")) urls.push(url);
+        }
+        fotosChamado[perguntaId] = urls;
+      }
+
       const idPorPergunta = new Map((inseridas ?? []).map((r) => [r.pergunta_id, r.id]));
       const perguntaPorId = new Map(secoes.flatMap((s) => s.gov_perguntas).map((q) => [q.id, q]));
       const planos = ids.flatMap((perguntaId) => {
@@ -664,6 +697,10 @@ export function NovaInspecao({
             ...extrasParaGravar(lerCamposPlano(perguntaPorId.get(perguntaId)?.plano_campos), r.plano.extras),
             // Local do chamado (vem da UH e pode ser detalhado).
             onde: r.plano.extras.onde?.trim() || rotuloLocal(acomodacao),
+            // Só manda a coluna quando tem foto (funciona antes do SQL das fotos).
+            ...(fotosChamado[perguntaId]?.length ? { fotos: fotosChamado[perguntaId] } : {}),
+            // Chamado já enviado pelo botão: continua ligado (não abre outro ao finalizar).
+            ...(r.plano.demandaId ? { demanda_id: r.plano.demandaId, chamado_token: r.plano.token } : {}),
           },
         ];
       });
@@ -686,6 +723,17 @@ export function NovaInspecao({
         else if (opcoes) atualizarOpcoes(q.id, opcoes);
       }
 
+      if (Object.keys(fotosChamado).length > 0) {
+        setRespostas((prev) => {
+          const prox = { ...prev };
+          for (const [perguntaId, urls] of Object.entries(fotosChamado)) {
+            const plano = prox[perguntaId]?.plano;
+            if (plano) prox[perguntaId] = { ...prox[perguntaId], plano: { ...plano, fotos: urls.map((url) => ({ arquivo: null, url })) } };
+          }
+          return prox;
+        });
+      }
+
       if (Object.keys(fotos).length > 0) {
         setRespostas((prev) => {
           const prox = { ...prev };
@@ -701,6 +749,51 @@ export function NovaInspecao({
       return false;
     } finally {
       setSalvandoSecao(false);
+    }
+  }
+
+  /**
+   * Botão "Enviar chamado" do item: salva a seção e abre o chamado na Manutenção na hora.
+   * Devolve o erro para mostrar embaixo do botão (ou null se deu certo).
+   */
+  async function enviarChamado(secao: SecaoComPerguntas, q: Pergunta): Promise<string | null> {
+    const plano = respostas[q.id]?.plano;
+    if (!plano) return "Preencha o chamado.";
+    if (!plano.o_que_fazer.trim()) return "Diga o que precisa ser feito.";
+    const falta = planoFaltando(lerCamposPlano(q.plano_campos), plano.extras);
+    if (falta.length) return `Falta no chamado: ${falta.join(", ")}.`;
+    if (!(await salvarSecao(secao))) return "Não foi possível salvar. Verifique a conexão e tente de novo.";
+    try {
+      const id = await garantirInspecao();
+      const { data: resposta, error: eBusca } = await supabase
+        .from("gov_respostas")
+        .select("gov_planos_acao(id)")
+        .eq("inspecao_id", id)
+        .eq("pergunta_id", q.id)
+        .maybeSingle();
+      if (eBusca) throw eBusca;
+      const planoId = resposta?.gov_planos_acao?.[0]?.id;
+      if (!planoId) return "O chamado não foi salvo. Tente de novo.";
+      const { data, error } = await supabase.rpc("gov_enviar_chamado", { p_plano_id: planoId });
+      if (error) {
+        return error.code === "PGRST202"
+          ? "Falta rodar o SQL 20261126150000_checklist_chamado_na_hora.sql. O chamado vai ao finalizar o checklist."
+          : error.message;
+      }
+      const aberto = data as { demanda_id?: string; token?: string | null } | null;
+      if (!aberto?.demanda_id) return "O chamado não abriu. Tente de novo.";
+      setRespostas((prev) => {
+        const atual = prev[q.id];
+        if (!atual?.plano) return prev;
+        return {
+          ...prev,
+          [q.id]: { ...atual, plano: { ...atual.plano, demandaId: aberto.demanda_id!, token: aberto.token ?? null } },
+        };
+      });
+      return null;
+    } catch (err) {
+      console.warn("Enviar chamado:", err);
+      return "Não foi possível enviar. Verifique a conexão e tente de novo.";
     }
   }
 
@@ -1049,6 +1142,7 @@ export function NovaInspecao({
                     local={rotuloLocal(acomodacao)}
                     conferencia={conferenciaDe(q)}
                     pessoas={tipoItem(q.tipo) === "pessoa" ? pessoasDa(q) : undefined}
+                    onEnviarChamado={() => enviarChamado(secaoAtual, q)}
                   />
                 ))}
               </div>
