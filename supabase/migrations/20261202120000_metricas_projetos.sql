@@ -1,6 +1,7 @@
 -- Métricas: filtro por tipo (rotina x projeto) e por projeto,
 -- mais números separados (rotina x projetos, por projeto, por status,
--- tempo até alguém pegar, atrasadas e volume por dia).
+-- tempo até alguém pegar, atrasadas, volume por dia, idade das abertas
+-- e tempo de cada etapa). Pode rodar de novo: substitui a versão anterior.
 -- Os parâmetros de evento continuam na assinatura só para não quebrar
 -- quem ainda chama com eles; a tela não usa mais.
 
@@ -225,6 +226,61 @@ BEGIN
       ORDER BY 1
     ) t
   ),
+  idade_abertas AS (
+    SELECT COALESCE(json_agg(row_to_json(t) ORDER BY t.ordem), '[]'::json) AS j
+    FROM (
+      SELECT faixa, ordem, COUNT(*)::int AS total
+      FROM (
+        SELECT
+          CASE
+            WHEN now() - criado_em < interval '1 day' THEN 'Menos de 1 dia'
+            WHEN now() - criado_em < interval '3 days' THEN '1 a 3 dias'
+            WHEN now() - criado_em < interval '7 days' THEN '3 a 7 dias'
+            WHEN now() - criado_em < interval '30 days' THEN '7 a 30 dias'
+            ELSE 'Mais de 30 dias'
+          END AS faixa,
+          CASE
+            WHEN now() - criado_em < interval '1 day' THEN 1
+            WHEN now() - criado_em < interval '3 days' THEN 2
+            WHEN now() - criado_em < interval '7 days' THEN 3
+            WHEN now() - criado_em < interval '30 days' THEN 4
+            ELSE 5
+          END AS ordem
+        FROM base
+        WHERE status IN ('aberta', 'atribuida', 'em_andamento', 'aguardando_validacao')
+          AND COALESCE(arquivado, false) = false
+      ) f
+      GROUP BY faixa, ordem
+    ) t
+  ),
+  etapas AS (
+    SELECT
+      ROUND(
+        AVG(EXTRACT(EPOCH FROM (atribuido_em - criado_em)) / 60.0)
+          FILTER (WHERE atribuido_em IS NOT NULL AND atribuido_em >= criado_em)
+      )::int AS ate_pegar_min,
+      ROUND(
+        AVG(EXTRACT(EPOCH FROM (iniciado_em - atribuido_em)) / 60.0)
+          FILTER (
+            WHERE iniciado_em IS NOT NULL
+              AND atribuido_em IS NOT NULL
+              AND iniciado_em >= atribuido_em
+          )
+      )::int AS ate_comecar_min,
+      ROUND(
+        AVG(EXTRACT(EPOCH FROM (concluido_em - COALESCE(iniciado_em, atribuido_em))) / 60.0)
+          FILTER (
+            WHERE status = 'concluida'
+              AND concluido_em IS NOT NULL
+              AND COALESCE(iniciado_em, atribuido_em) IS NOT NULL
+          )
+      )::int AS execucao_min,
+      ROUND(
+        AVG(EXTRACT(EPOCH FROM (concluido_em - criado_em)) / 60.0)
+          FILTER (WHERE status = 'concluida' AND concluido_em IS NOT NULL)
+      )::int AS total_min
+    FROM base
+  ),
   por_prio AS (
     SELECT COALESCE(json_agg(row_to_json(t)), '[]'::json) AS j
     FROM (
@@ -397,6 +453,13 @@ BEGIN
     'por_projeto', pj.j,
     'por_status', pst.j,
     'por_dia', pdi.j,
+    'idade_abertas', ia.j,
+    'etapas', json_build_object(
+      'ate_pegar_min', et.ate_pegar_min,
+      'ate_comecar_min', et.ate_comecar_min,
+      'execucao_min', et.execucao_min,
+      'total_min', et.total_min
+    ),
     'por_prioridade', pp.j,
     'por_setor', ps.j,
     'por_local', pl.j,
@@ -411,6 +474,7 @@ BEGIN
   )
   INTO result
   FROM kpis k, por_tipo pt, por_projeto pj, por_status pst, por_dia pdi,
+       idade_abertas ia, etapas et,
        por_prio pp, por_setor ps, por_local pl, por_sublocal psl,
        por_sistema psi, erros_sentry es, por_erro_sentry pes,
        ranking r, por_hora ph, por_dow pd;
