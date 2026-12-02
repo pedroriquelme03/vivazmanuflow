@@ -1,251 +1,306 @@
 import Link from "next/link";
 import { exigirGovernanca } from "@/lib/governanca-acesso";
+import type { GovPapel } from "@/lib/governanca";
 import { GovernancaShell } from "../GovernancaShell";
-import { Titulo, cardCls } from "../ui";
-import { Fluxograma } from "./Fluxograma";
+import { Titulo } from "../ui";
+import { AbrirFase } from "./AbrirFase";
+import { CaminhoDoChecklist, Fases, Modelos, Papeis } from "./Fluxograma";
 
 export const dynamic = "force-dynamic";
 
-type Etapa = {
+type Atalho = { href: string; rotulo: string; para: "todos" | "equipe" | "admin" };
+
+type Bloco = { titulo: string; itens: React.ReactNode[] };
+
+type Detalhe = {
   numero: number;
+  icone: string;
   titulo: string;
   quem: string;
-  onde?: { href: string; rotulo: string; soAdmin?: boolean; soEquipe?: boolean };
-  itens: React.ReactNode[];
+  blocos: Bloco[];
+  atalhos: Atalho[];
 };
 
-const ETAPAS: Etapa[] = [
+const DETALHES: Detalhe[] = [
   {
     numero: 1,
-    titulo: "Liberar o acesso",
-    quem: "Administrador",
-    onde: { href: "/admin", rotulo: "Cadastros > Equipe", soAdmin: true },
-    itens: [
-      <>
-        Todo mundo começa sem o Checklist. Em <b>Cadastros &gt; Equipe</b>, marque o ambiente{" "}
-        <b>Checklist</b> em quem vai usar. Desmarcado, a pessoa não vê os checklists, inclusive o
-        administrador. Solicitante não tem essa opção.
-      </>,
-      <>
-        Com Checklist marcado, escolha o <b>Perfil no checklist</b>: <b>Líder</b> vê as inspeções de
-        todos, o Kanban e escolhe o colaborador avaliado; <b>Aplicador</b> vê só as inspeções que
-        fez. O administrador marcado é o administrador do checklist.
-      </>,
-      <>
-        Gente que usa <b>só o Checklist</b> também pode ser cadastrada dentro dele, em{" "}
-        <b>Cadastros &gt; Equipe</b>: o líder cria o login e dá acesso só aos setores dele; o
-        administrador, a qualquer setor. Administrador só o administrador cria.
-      </>,
-      "Quem tem mais de um ambiente troca entre Manutenção, TI e Checklist no seletor do menu.",
+    icone: "🧩",
+    titulo: "Preparar",
+    quem: "Administrador e líder",
+    atalhos: [
+      { href: "/governanca/admin/cadastros", rotulo: "Cadastros", para: "equipe" },
+      { href: "/governanca/admin/processos", rotulo: "Gerenciar checklists", para: "equipe" },
+    ],
+    blocos: [
+      {
+        titulo: "Liberar o acesso",
+        itens: [
+          <>
+            O administrador marca o ambiente <b>Checklist</b> na pessoa e escolhe o perfil: <b>Líder</b> ou{" "}
+            <b>Aplicador</b>. Sem essa marca, a pessoa não vê o Checklist.
+          </>,
+          <>
+            Quem usa <b>só o Checklist</b> pode ser cadastrado em <b>Cadastros › Equipe</b>: o líder cria o login só
+            para os setores dele. Administrador, só o administrador cria.
+          </>,
+          "Quem tem mais de um ambiente troca entre Manutenção, TI e Checklist no seletor do menu.",
+        ],
+      },
+      {
+        titulo: "Cadastrar",
+        itens: [
+          <>
+            <b>Setores</b>: cada propriedade (Vivaz, Aquamania) tem os seus. Ali se marca quem acessa cada setor — é
+            isso que decide o que o líder e o aplicador enxergam.
+          </>,
+          <>
+            <b>Locais</b>: ficam numa árvore <b>Unidade → Categoria → Tipo → Classificação → Local</b> (ex.: Vivaz →
+            Hospedagem → UH Apartamento → Garden → UH 1000), com eletrônicos, mobília e patrimônio de cada um.
+          </>,
+          <>
+            <b>Colaboradores</b>: quem é avaliado (nome e setor, sem login). Use <b>Inativo</b> em vez de remover, para
+            não perder o histórico.
+          </>,
+        ],
+      },
+      {
+        titulo: "Montar o checklist",
+        itens: [
+          <>
+            Em <b>Gerenciar checklists › + Criar checklist</b>, escolha nome, setor e o modelo (<b>Checklist</b> ou{" "}
+            <b>Registro</b>).
+          </>,
+          <>
+            Em <b>Onde se aplica</b>, ligue o checklist a pontos da árvore de locais. Marque <b>Pede o local</b> quando
+            quem preenche escolhe a UH ou a área.
+          </>,
+          <>
+            Monte as <b>seções</b> (cada uma vira uma tela no celular) e as <b>perguntas</b>: tipo de resposta, peso na
+            nota, obrigatória, N/A, o que cada resposta exige (foto, comentário) e condicionais.
+          </>,
+          <>
+            Ligue <b>“Não” oferece chamado p/ manutenção</b> nas perguntas em que um problema precisa de conserto.
+          </>,
+          "Checklist sem perguntas ou Inativo não aparece para quem vai preencher.",
+        ],
+      },
     ],
   },
   {
     numero: 2,
-    titulo: "Cadastrar setores, locais e colaboradores",
-    quem: "Administrador (colaboradores: também o líder)",
-    onde: { href: "/governanca/admin/cadastros", rotulo: "Cadastros", soEquipe: true },
-    itens: [
-      <>
-        Tudo fica em <b>Cadastros</b>: Equipe, Colaboradores, Setores e Locais.
-      </>,
-      <>
-        Em <b>Setores</b>, cada propriedade (Vivaz, Aquamania) ganha seus setores. Ali também se marca
-        quem acessa cada setor: o líder e o aplicador só veem os setores marcados para eles.
-      </>,
-      <>
-        Em <b>Locais</b>, cada local fica num ponto da árvore: <b>Unidade → Categoria → Tipo de espaço →
-        Classificação</b> (ex.: Vivaz → Hospedagem → UH Apartamento → Garden → UH 1000). Em{" "}
-        <b>Categorias e tipos</b> o administrador monta a árvore e escolhe o que a ficha de cada categoria
-        mostra: dados da UH, <b>Eletrônicos</b>, <b>Mobília</b> e <b>Equipamentos</b>, cada item com marca,
-        modelo e número de <b>patrimônio</b>. Quem cuida (Governança, Manutenção…) entra como etiqueta.
-      </>,
-      <>
-        Em <b>Locais &gt; Tipos de item</b>, crie, renomeie, troque de seção ou remova os tipos (TV, Cama…).
-        Renomear muda em todos os locais.
-      </>,
-      <>
-        Em <b>Colaboradores</b>, cadastre quem é avaliado (nome e setor, sem login). O líder cadastra
-        só nos próprios setores. Os nomes aparecem como sugestão em &quot;Quem vai fazer?&quot; no
-        plano de ação.
-      </>,
-      "Use Ativo/Inativo em vez de remover quem já tem inspeções, para não perder o histórico.",
+    icone: "📱",
+    titulo: "Preencher",
+    quem: "Aplicador, líder ou administrador",
+    atalhos: [{ href: "/governanca/nova", rotulo: "Preencher checklist", para: "todos" }],
+    blocos: [
+      {
+        titulo: "Passo a passo",
+        itens: [
+          <>
+            Em <b>Preencher checklist</b>, escolha a <b>propriedade</b>, o <b>setor</b> e o checklist (ou busque pelo
+            nome). Cada um vê só os setores liberados para ele.
+          </>,
+          "Se pedir o local, escolha a UH (os botões de andar filtram) ou a área. A UH mostra 🔧 quando já tem chamado aberto.",
+          "Confirme a data (já vem com hoje) e, se o checklist pedir, quem está sendo avaliado.",
+          "Responda seção por seção. O botão de avançar só libera com os obrigatórios respondidos.",
+          <>
+            Em cada item dá para comentar e anexar foto, vídeo ou documento. Ao final, <b>Finalizar checklist</b>: quem
+            preencheu, início, fim e duração ficam registrados.
+          </>,
+        ],
+      },
+      {
+        titulo: "Parou no meio?",
+        itens: [
+          <>
+            Cada seção fica salva. O checklist aparece no <b>Início</b> em <b>Em aberto agora</b>; toque para continuar.
+            Dá também para <b>Pausar</b> e retomar depois.
+          </>,
+          <>
+            O líder do setor (e o administrador) pode continuar, pausar, <b>cancelar</b> (fica no histórico) ou{" "}
+            <b>excluir</b> o checklist em andamento de outra pessoa.
+          </>,
+        ],
+      },
     ],
   },
   {
     numero: 3,
-    titulo: "Criar o checklist",
-    quem: "Administrador e líder (nos próprios setores)",
-    onde: { href: "/governanca/admin/processos", rotulo: "Gerenciar checklists", soEquipe: true },
-    itens: [
-      <>
-        Em <b>Gerenciar checklists</b>, clique em <b>+ Criar checklist</b> e informe nome e
-        setor. O líder cria e edita só os checklists dos setores dele.
-      </>,
-      <>
-        Em <b>Onde se aplica</b>, ligue o checklist a pontos da árvore (ex.: Hospedagem › UH Suíte ou
-        Operacional › Casas de Máquinas): ele vale para tudo que está abaixo. Marque <b>Pede o local</b>{" "}
-        quando quem preenche escolhe o local certo (a UH, a casa de máquinas).
-      </>,
-      <>
-        Monte as <b>seções</b> (cada seção vira uma tela no preenchimento) e adicione as{" "}
-        <b>perguntas</b>. Use as setas para mudar a ordem das seções.
-      </>,
-      <>
-        Clique no tipo ao lado de cada pergunta para configurá-la: tipo de resposta (Sim/Não,
-        carinhas, texto, número, data, hora, lista de uma ou de várias opções), subárea, dica,
-        obrigatória, permite N/A, se o &quot;Não&quot; abre plano de ação e o <b>peso</b> na nota.
-      </>,
-      <>
-        Também na pergunta: o que fica <b>obrigatório em cada resposta</b> (por exemplo, &quot;Não&quot;
-        exige foto e comentário) e as <b>condicionais</b>: uma resposta mostra outra pergunta ou uma
-        seção inteira, que fica escondida até lá e não conta na nota.
-      </>,
-      <>
-        Em checklist que pede a UH, a pergunta pode <b>conferir um item do local</b> (ex.: TV): na hora de
-        responder aparece o modelo cadastrado, e quem aplica avisa se encontrou outro. Os Relatórios
-        mostram os problemas por modelo.
-      </>,
-      <>
-        Em <b>Editar dados</b>, a <b>pergunta que identifica</b> faz a resposta dela aparecer junto do
-        nome do checklist nas listas (ex.: o nome do evento).
-      </>,
-      <>
-        Também em <b>Editar dados</b>, <b>quem é avaliado</b>: o líder escolhe o colaborador da lista
-        (Governança), quem aplica é o avaliado, ou o checklist pergunta no começo &quot;para mim ou para outra
-        pessoa&quot; (Manutenção). &quot;Para mim&quot; usa a conta logada: ninguém aplica no nome de outro.
-      </>,
-      <>
-        Quando o &quot;Não&quot; abre plano de ação, dá para pedir também <b>prazo, onde, por quê, como e quanto
-        custa</b>, cada um opcional ou obrigatório. A pergunta também pode não aceitar comentário ou foto.
-      </>,
-      "Um checklist sem perguntas ou marcado como Inativo não aparece para quem vai preencher.",
+    icone: "🔧",
+    titulo: "Resolver",
+    quem: "Quem aplica abre · a Manutenção resolve",
+    atalhos: [],
+    blocos: [
+      {
+        titulo: "Chamado para manutenção",
+        itens: [
+          <>
+            No “Não” de uma pergunta que oferece chamado, o app pergunta{" "}
+            <b>“Deseja abrir um chamado para manutenção?”</b>. Quem aplica decide.
+          </>,
+          <>
+            O chamado pede <b>prioridade</b>, <b>local</b> (já vem a UH), <b>o que fazer</b>, detalhes e até 5 fotos. O
+            solicitante é quem está preenchendo.
+          </>,
+          <>
+            Toque em <b>Enviar chamado para a manutenção</b> para mandar na hora. Se não enviar, ele vai junto quando o
+            checklist for finalizado.
+          </>,
+          <>
+            A situação acompanha o chamado na Manutenção: <b>Aberto</b> → <b>Manutenção trabalhando</b> →{" "}
+            <b>Concluído</b>. Na tela da inspeção também dá para <b>Marcar como resolvido</b>.
+          </>,
+        ],
+      },
     ],
   },
   {
     numero: 4,
-    titulo: "Preencher o checklist",
-    quem: "Líder, aplicador ou administrador",
-    onde: { href: "/governanca/nova", rotulo: "Preencher checklist" },
-    itens: [
-      <>
-        Em <b>Preencher checklist</b>, escolha a <b>propriedade</b>, o <b>setor</b> e o checklist (ou
-        busque pelo nome). Cada um vê só os setores liberados para ele.
-      </>,
-      "Se ele pede o local, escolha a UH (os botões 10, 11 e 12 filtram pelo andar) ou a área.",
-      "Confirme a data do checklist (já vem com hoje). O líder também informa o colaborador avaliado, entre os do setor do checklist.",
-      "Responda seção por seção. O botão para avançar só libera quando os itens obrigatórios estão respondidos.",
-      <>
-        Em cada item dá para comentar e anexar foto. Nos itens com N/A, use quando não se aplica.
-        Quando o &quot;Não&quot; abre plano de ação, preencha a prioridade, <b>o que precisa ser feito</b> e
-        quem vai fazer.
-      </>,
-      <>
-        As respostas ficam salvas a cada seção. Se sair no meio, o checklist fica{" "}
-        <b>Em andamento</b> no Início e dá para continuar de onde parou. Também dá para{" "}
-        <b>Pausar</b> e retomar depois.
-      </>,
-      <>
-        O líder do setor (e o administrador) pode continuar, pausar, <b>cancelar</b> (fica no
-        histórico) ou <b>excluir</b> o checklist em andamento de outra pessoa.
-      </>,
-      <>
-        Ao final, clique em <b>Finalizar checklist</b>. Quem preencheu, o início, o fim e a duração
-        ficam registrados automaticamente.
-      </>,
+    icone: "📊",
+    titulo: "Acompanhar",
+    quem: "Todos veem o Início · líder e admin veem o resto",
+    atalhos: [
+      { href: "/governanca", rotulo: "Início", para: "todos" },
+      { href: "/governanca/admin/kanban", rotulo: "Kanban", para: "equipe" },
+      { href: "/governanca/admin/relatorios", rotulo: "Relatórios", para: "admin" },
     ],
-  },
-  {
-    numero: 6,
-    titulo: "Acompanhar no Kanban",
-    quem: "Líder e administrador",
-    onde: { href: "/governanca/admin/kanban", rotulo: "Kanban", soEquipe: true },
-    itens: [
-      <>
-        O <b>Kanban</b> mostra quem está preenchendo agora (<b>Em andamento</b>), o que terminou sem
-        problema, o que ficou <b>Com pendência</b> (item reprovado ou plano de ação aberto) e o que
-        já teve a <b>Pendência resolvida</b>.
-      </>,
-      "Abra o cartão para ver as respostas e marcar cada plano de ação como resolvido.",
-    ],
-  },
-  {
-    numero: 5,
-    titulo: "Consultar as inspeções",
-    quem: "Todos (cada um vê o que tem permissão)",
-    onde: { href: "/governanca", rotulo: "Início" },
-    itens: [
-      <>
-        O <b>Início</b> mostra as inspeções recentes. Clique em uma para ver o resumo com todas as
-        respostas, fotos e planos de ação.
-      </>,
-      <>
-        Líder e administrador veem a lista em <b>Inspeções</b>, com filtros por status, setor,
-        checklist, colaborador, quem aplicou e período, e a duração de cada checklist.
-      </>,
-    ],
-  },
-  {
-    numero: 7,
-    titulo: "Acompanhar os relatórios",
-    quem: "Administrador",
-    onde: { href: "/governanca/admin/relatorios", rotulo: "Relatórios", soAdmin: true },
-    itens: [
-      "Escolha o período (7, 30, 90 dias ou tudo) e, se quiser, um checklist específico.",
-      <>
-        Os indicadores mostram total de inspeções, <b>conformidade</b> (percentual de &quot;Sim&quot; entre
-        os itens Sim/Não, sem contar N/A), não conformidades e planos de ação.
-      </>,
-      "As tabelas mostram o resultado por checklist e por camareira, os itens mais reprovados e a lista de planos de ação com prioridade e responsável.",
+    blocos: [
+      {
+        titulo: "Início: o painel do dia",
+        itens: [
+          <>
+            Finalizados hoje, em aberto agora, nota média e itens com “Não”, cada um <b>comparado com ontem</b>. O líder
+            e o admin veem também os chamados que ainda estão com a manutenção.
+          </>,
+          "Mostra os últimos 7 dias, o resumo por setor, quem está preenchendo agora e o que foi finalizado hoje.",
+          "Cada um vê o seu: administrador todos os setores, líder os setores dele, aplicador o que ele preencheu.",
+        ],
+      },
+      {
+        titulo: "Kanban e Inspeções",
+        itens: [
+          <>
+            O <b>Kanban</b> separa: <b>Em andamento</b>, <b>Finalizado sem problema</b>, <b>Com pendência</b> (chamado
+            aguardando) e <b>Pendência resolvida</b>.
+          </>,
+          <>
+            Em <b>Inspeções</b>, a lista completa com filtros por status, setor, checklist, colaborador, quem aplicou e
+            período.
+          </>,
+        ],
+      },
+      {
+        titulo: "Relatórios",
+        itens: [
+          <>
+            <b>Resumo do dia</b> (qualquer dia, com os “Não” por local), <b>Indicadores</b> (conformidade, itens mais
+            reprovados, por checklist e por colaborador) e <b>Fechamento do mês</b>.
+          </>,
+          <>
+            <b>Recreação</b>: as métricas do registro de atividades, para o admin e o líder da Recreação.
+          </>,
+        ],
+      },
     ],
   },
 ];
 
+function podeVer(para: Atalho["para"], papel: GovPapel) {
+  if (para === "todos") return true;
+  if (para === "admin") return papel === "admin";
+  return papel !== "camareira";
+}
+
+function Secao({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    <section className="mt-8">
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">{titulo}</h2>
+      {children}
+    </section>
+  );
+}
+
 export default async function ComoFuncionaPage() {
   const { perfil, papel } = await exigirGovernanca("/governanca/como-funciona");
-  const ehAdmin = papel === "admin";
 
   return (
-    <GovernancaShell perfil={perfil} papel={papel}>
+    <GovernancaShell perfil={perfil} papel={papel} largo>
       <Titulo
         titulo="Como funciona"
-        subtitulo="O caminho completo do módulo de checklists: do cadastro ao preenchimento e aos relatórios."
+        subtitulo="O módulo de checklists em 4 fases: preparar, preencher, resolver e acompanhar."
       />
 
-      <Fluxograma />
+      <AbrirFase />
+      <Fases />
 
-      <h2 className="mb-3 mt-8 text-sm font-semibold uppercase tracking-wide text-slate-500">
-        Passo a passo
-      </h2>
-      <div className="space-y-4">
-        {ETAPAS.map((e) => (
-          <section key={e.numero} id={`etapa-${e.numero}`} className={`${cardCls} scroll-mt-4`}>
-            <div className="flex items-start gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">
-                {e.numero}
-              </span>
-              <div className="min-w-0 flex-1">
-                <h2 className="text-base font-bold text-slate-800">{e.titulo}</h2>
-                <p className="text-xs text-slate-500">Quem faz: {e.quem}</p>
-                <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-slate-700">
-                  {e.itens.map((item, i) => (
-                    <li key={i}>{item}</li>
-                  ))}
-                </ul>
-                {e.onde &&
-                  (!e.onde.soAdmin || ehAdmin) &&
-                  (!e.onde.soEquipe || papel !== "camareira") && (
-                  <Link
-                    href={e.onde.href}
-                    className="mt-3 inline-block text-sm font-semibold text-brand-700 hover:underline"
-                  >
-                    Ir para {e.onde.rotulo} →
-                  </Link>
-                )}
-              </div>
-            </div>
-          </section>
-        ))}
-      </div>
+      <Secao titulo="Quem faz o quê">
+        <Papeis />
+      </Secao>
+
+      <Secao titulo="Dois tipos de checklist">
+        <Modelos />
+      </Secao>
+
+      <Secao titulo="O caminho de um checklist">
+        <CaminhoDoChecklist />
+      </Secao>
+
+      <Secao titulo="Cada fase em detalhe">
+        <div className="space-y-3">
+          {DETALHES.map((d) => {
+            const atalhos = d.atalhos.filter((a) => podeVer(a.para, papel));
+            return (
+              <details
+                key={d.numero}
+                id={`fase-${d.numero}`}
+                className="group scroll-mt-4 rounded-2xl border border-slate-200 bg-white shadow-sm"
+              >
+                <summary className="flex cursor-pointer list-none items-center gap-3 p-4 [&::-webkit-details-marker]:hidden">
+                  <span className="text-2xl" aria-hidden>
+                    {d.icone}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-bold text-slate-800">
+                      {d.numero}. {d.titulo}
+                    </span>
+                    <span className="block text-xs text-slate-500">{d.quem}</span>
+                  </span>
+                  <span className="text-slate-400 transition group-open:rotate-180" aria-hidden>
+                    ▾
+                  </span>
+                </summary>
+                <div className="border-t border-slate-100 px-4 pb-4 pt-3">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {d.blocos.map((b) => (
+                      <div key={b.titulo}>
+                        <h3 className="mb-1.5 text-sm font-semibold text-brand-700">{b.titulo}</h3>
+                        <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-700">
+                          {b.itens.map((item, i) => (
+                            <li key={i}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                  {atalhos.length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {atalhos.map((a) => (
+                        <Link
+                          key={a.href}
+                          href={a.href}
+                          className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-100"
+                        >
+                          Ir para {a.rotulo} →
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </details>
+            );
+          })}
+        </div>
+      </Secao>
     </GovernancaShell>
   );
 }

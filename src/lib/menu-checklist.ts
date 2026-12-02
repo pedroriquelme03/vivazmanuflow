@@ -22,6 +22,8 @@ export type ItemChecklist = {
   acesso: AcessoChecklist;
   /** Telas que ficam dentro deste item e o deixam marcado no menu. */
   inclui?: string[];
+  /** Fora do menu por enquanto (a tela continua existindo pelo endereço). */
+  oculto?: boolean;
 };
 
 /** Rotas que ficam dentro da tela Cadastros. */
@@ -40,7 +42,7 @@ export const ROTAS_CADASTROS = [
 export const MENU_CHECKLIST: ItemChecklist[] = [
   { href: "/governanca", rotulo: "Início", acesso: "todos" },
   { href: "/governanca/nova", rotulo: "Preencher checklist", acesso: "todos" },
-  { href: "/governanca/relatorio-diario", rotulo: "Relatório diário", acesso: "governanca" },
+  { href: "/governanca/relatorio-diario", rotulo: "Relatório diário", acesso: "governanca", oculto: true },
   { href: "/governanca/admin/inspecoes", rotulo: "Inspeções", acesso: "equipe" },
   { href: "/governanca/admin/kanban", rotulo: "Kanban", acesso: "equipe" },
   { href: "/governanca/admin/processos", rotulo: "Gerenciar checklists", acesso: "equipe" },
@@ -66,7 +68,7 @@ export function podeAcessar(papel: GovPapel, acesso: AcessoChecklist, setor: Ace
 /** Itens do menu que o perfil da pessoa no checklist enxerga. */
 export function menuChecklist(papel: GovPapel | null, setor: AcessosSetor = SEM_ACESSOS_SETOR): ItemChecklist[] {
   if (!papel) return [];
-  return MENU_CHECKLIST.filter((item) => podeAcessar(papel, item.acesso, setor));
+  return MENU_CHECKLIST.filter((item) => !item.oculto && podeAcessar(papel, item.acesso, setor));
 }
 
 /** Para onde leva "Relatórios": o admin vê os indicadores; o líder da Recreação, a aba dela. */
