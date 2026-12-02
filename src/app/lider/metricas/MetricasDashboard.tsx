@@ -48,6 +48,13 @@ type Metricas = {
   por_projeto?: ProjetoResumo[];
   por_status?: { status: string; total: number }[];
   por_dia?: { dia: string; criadas: number; concluidas: number }[];
+  idade_abertas?: { faixa: string; total: number }[];
+  etapas?: {
+    ate_pegar_min: number | null;
+    ate_comecar_min: number | null;
+    execucao_min: number | null;
+    total_min: number | null;
+  };
 };
 
 type TipoResumo = {
@@ -105,6 +112,18 @@ function somarDias(iso: string, dias: number) {
   const dt = new Date(Date.UTC(y, m - 1, d));
   dt.setUTCDate(dt.getUTCDate() + dias);
   return dt.toISOString().slice(0, 10);
+}
+
+function diasEntre(inicio: string, fim: string) {
+  const a = Date.parse(`${inicio.slice(0, 10)}T00:00:00Z`);
+  const b = Date.parse(`${fim.slice(0, 10)}T00:00:00Z`);
+  return Math.round((b - a) / 86_400_000) + 1;
+}
+
+/** Período do mesmo tamanho, terminando no dia antes do início. */
+function periodoAnterior(inicio: string, fim: string) {
+  const dias = diasEntre(inicio, fim);
+  return { inicio: somarDias(inicio, -dias), fim: somarDias(inicio, -1) };
 }
 
 function periodoPadrao() {
@@ -207,6 +226,7 @@ export function MetricasDashboard({
   const supabase = useMemo(() => createClient(), []);
   const [filtros, setFiltros] = useState<Filtros>(filtrosPadrao);
   const [dados, setDados] = useState<Metricas | null>(null);
+  const [anteriores, setAnteriores] = useState<Metricas | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -279,6 +299,7 @@ export function MetricasDashboard({
     }
     setCarregando(true);
     setErro(null);
+    setAnteriores(null);
 
     const args: MetricasArgs = intervaloSp(filtros.inicio, filtros.fim);
     if (filtros.colaboradorId) args.p_colaborador_id = filtros.colaboradorId;
@@ -324,6 +345,14 @@ export function MetricasDashboard({
       setDados(null);
     } else {
       setDados(data as unknown as Metricas);
+      // Mesmo filtro, mesmo tamanho de período, logo antes: serve de comparação.
+      const anterior = periodoAnterior(filtros.inicio, filtros.fim);
+      const argsAnterior = {
+        ...(filtroIndisponivel ? args : comAmbiente),
+        ...intervaloSp(anterior.inicio, anterior.fim),
+      };
+      const prev = await supabase.rpc("metricas", argsAnterior);
+      setAnteriores(prev.error ? null : (prev.data as unknown as Metricas));
     }
     setCarregando(false);
   }, [supabase, filtros, ambiente]);
@@ -391,6 +420,19 @@ export function MetricasDashboard({
   const pctConclusao = dados ? pct(dados.concluidas, dados.total_criadas) : null;
   const mostrarProjetos = ambiente !== "ti" && filtros.tipo !== "rotina";
   const separaRanking = ambiente !== "ti" && temCamposNovos && !filtros.tipo;
+  const periodoComparado = periodoInvalido
+    ? { inicio: filtros.inicio, fim: filtros.fim }
+    : periodoAnterior(filtros.inicio, filtros.fim);
+  const tituloRecorte =
+    ambiente === "ti"
+      ? null
+      : filtros.projetoId
+        ? `Projeto: ${projetos.find((p) => p.id === filtros.projetoId)?.nome ?? "?"}`
+        : filtros.tipo === "projeto"
+          ? "Todos os projetos"
+          : filtros.tipo === "rotina"
+            ? "Chamados de rotina"
+            : null;
 
   return (
     <main className="mx-auto w-full min-h-0 min-w-0 max-w-5xl flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:py-6">
@@ -581,14 +623,59 @@ export function MetricasDashboard({
         </p>
       ) : (
         <div className="grid gap-5">
+          {(tituloRecorte || anteriores) && (
+            <div className="-mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              {tituloRecorte && (
+                <h2 className="text-sm font-semibold text-slate-700">{tituloRecorte}</h2>
+              )}
+              {anteriores && (
+                <p className="text-xs text-slate-400">
+                  Setas comparam com {fmtDia(periodoComparado.inicio)} a{" "}
+                  {fmtDia(periodoComparado.fim)} (mesmo tamanho de período).
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Kpi titulo="Criadas no período" valor={dados.total_criadas} />
-            <Kpi titulo="Concluídas" valor={dados.concluidas} cor="text-emerald-600" />
+            <Kpi
+              titulo="Criadas no período"
+              valor={dados.total_criadas}
+              variacao={
+                anteriores && (
+                  <Variacao atual={dados.total_criadas} anterior={anteriores.total_criadas} />
+                )
+              }
+            />
+            <Kpi
+              titulo="Concluídas"
+              valor={dados.concluidas}
+              cor="text-emerald-600"
+              variacao={
+                anteriores && (
+                  <Variacao
+                    atual={dados.concluidas}
+                    anterior={anteriores.concluidas}
+                    melhorSeMaior
+                  />
+                )
+              }
+            />
             <Kpi titulo="Abertas agora" valor={dados.abertas_agora} cor="text-amber-600" />
             <Kpi
               titulo="SLA cumprido"
               valor={pctSla == null ? "—" : `${pctSla}%`}
               cor={pctSla != null && pctSla >= 80 ? "text-emerald-600" : "text-red-600"}
+              variacao={
+                anteriores && (
+                  <Variacao
+                    atual={pctSla}
+                    anterior={pct(anteriores.sla_cumprido, anteriores.sla_total)}
+                    melhorSeMaior
+                    pontos
+                  />
+                )
+              }
             />
           </div>
 
@@ -597,6 +684,16 @@ export function MetricasDashboard({
               <Kpi
                 titulo="Taxa de conclusão"
                 valor={pctConclusao == null ? "—" : `${pctConclusao}%`}
+                variacao={
+                  anteriores && (
+                    <Variacao
+                      atual={pctConclusao}
+                      anterior={pct(anteriores.concluidas, anteriores.total_criadas)}
+                      melhorSeMaior
+                      pontos
+                    />
+                  )
+                }
               />
               <Kpi
                 titulo="Atrasadas agora"
@@ -604,29 +701,64 @@ export function MetricasDashboard({
                 cor={(dados.atrasadas_agora ?? 0) > 0 ? "text-red-600" : "text-slate-800"}
               />
               <Kpi
-                titulo="Até alguém pegar"
-                valor={fmtMin(dados.tempo_ate_atribuir_min ?? null)}
+                titulo="Tempo médio de execução"
+                valor={fmtMin(dados.tempo_medio_min)}
+                variacao={
+                  anteriores && (
+                    <Variacao
+                      atual={dados.tempo_medio_min}
+                      anterior={anteriores.tempo_medio_min}
+                      melhorSeMaior={false}
+                    />
+                  )
+                }
               />
               <Kpi titulo="Canceladas" valor={dados.canceladas} cor="text-slate-500" />
             </div>
           )}
 
-          {ambiente !== "ti" &&
-            (dados.por_tipo == null ? (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                Rode o SQL em <code className="text-xs">{SQL_PROJETOS}</code> no
-                Supabase para ver rotina e projetos separados.
-              </p>
-            ) : (
-              <Painel titulo="Rotina x Projetos">
-                <ComparativoTipos itens={dados.por_tipo} />
-              </Painel>
-            ))}
+          {ambiente !== "ti" && dados.por_tipo == null && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Rode o SQL em <code className="text-xs">{SQL_PROJETOS}</code> no
+              Supabase para ver rotina e projetos separados.
+            </p>
+          )}
 
-          {mostrarProjetos && dados.por_projeto != null && (
+          {/* Comparação só faz sentido olhando os dois juntos. */}
+          {ambiente !== "ti" && !filtros.tipo && dados.por_tipo != null && (
+            <Painel titulo="Rotina x Projetos">
+              <ComparativoTipos itens={dados.por_tipo} />
+            </Painel>
+          )}
+
+          {mostrarProjetos && !filtros.projetoId && dados.por_projeto != null && (
             <Painel titulo="Por projeto">
               <TabelaProjetos itens={dados.por_projeto} />
             </Painel>
+          )}
+
+          {dados.etapas != null && (
+            <div className="grid gap-5 md:grid-cols-2">
+              <Painel titulo="Onde o tempo vai">
+                <Etapas etapas={dados.etapas} />
+              </Painel>
+              <Painel titulo="Idade do que está em aberto">
+                <p className="mb-3 text-xs text-slate-400">
+                  Chamados do período ainda sem conclusão, por quanto tempo estão
+                  esperando.
+                </p>
+                {(dados.idade_abertas ?? []).length === 0 ? (
+                  <p className="text-sm text-slate-400">Nada em aberto. 👏</p>
+                ) : (
+                  <BarList
+                    itens={(dados.idade_abertas ?? []).map((i) => ({
+                      rotulo: i.faixa,
+                      valor: i.total,
+                    }))}
+                  />
+                )}
+              </Painel>
+            </div>
           )}
 
           {temCamposNovos && (
@@ -1082,15 +1214,108 @@ function Kpi({
   titulo,
   valor,
   cor = "text-slate-800",
+  variacao,
 }: {
   titulo: string;
   valor: number | string;
   cor?: string;
+  variacao?: React.ReactNode;
 }) {
   return (
     <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
       <p className="text-xs text-slate-500">{titulo}</p>
       <p className={`mt-1 text-2xl font-bold ${cor}`}>{valor}</p>
+      {variacao}
+    </div>
+  );
+}
+
+/**
+ * Seta de comparação com o período anterior.
+ * melhorSeMaior: true = subir é bom (verde), false = descer é bom,
+ * undefined = neutro. pontos: valores já são %, mostra diferença em p.p.
+ */
+function Variacao({
+  atual,
+  anterior,
+  melhorSeMaior,
+  pontos = false,
+}: {
+  atual: number | null;
+  anterior: number | null;
+  melhorSeMaior?: boolean;
+  pontos?: boolean;
+}) {
+  if (atual == null || anterior == null) {
+    return <p className="mt-1 text-[11px] text-slate-400">sem base anterior</p>;
+  }
+  const diff = atual - anterior;
+  if (diff === 0) {
+    return <p className="mt-1 text-[11px] text-slate-400">= igual ao anterior</p>;
+  }
+  const subiu = diff > 0;
+  const cor =
+    melhorSeMaior == null
+      ? "text-slate-500"
+      : subiu === melhorSeMaior
+        ? "text-emerald-600"
+        : "text-red-600";
+  const texto = pontos
+    ? `${Math.abs(diff)} p.p.`
+    : anterior === 0
+      ? `+${diff}`
+      : `${Math.abs(Math.round((diff / anterior) * 100))}%`;
+  return (
+    <p className={`mt-1 text-[11px] font-medium ${cor}`}>
+      {subiu ? "▲" : "▼"} {texto}{" "}
+      <span className="font-normal text-slate-400">(antes {pontos ? `${anterior}%` : anterior})</span>
+    </p>
+  );
+}
+
+function Etapas({
+  etapas,
+}: {
+  etapas: NonNullable<Metricas["etapas"]>;
+}) {
+  const partes = [
+    { rotulo: "Esperando alguém pegar", min: etapas.ate_pegar_min, cor: "bg-amber-400" },
+    { rotulo: "Pegou até começar", min: etapas.ate_comecar_min, cor: "bg-sky-400" },
+    { rotulo: "Execução", min: etapas.execucao_min, cor: "bg-emerald-500" },
+  ];
+  const soma = partes.reduce((s, p) => s + (p.min ?? 0), 0);
+  if (soma === 0) {
+    return <p className="text-sm text-slate-400">Sem conclusões no período.</p>;
+  }
+  return (
+    <div>
+      <p className="text-3xl font-bold text-slate-800">{fmtMin(etapas.total_min)}</p>
+      <p className="mt-1 text-xs text-slate-400">
+        Em média, da abertura do chamado até a conclusão.
+      </p>
+      <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-slate-100">
+        {partes.map((p) =>
+          p.min ? (
+            <div
+              key={p.rotulo}
+              className={p.cor}
+              style={{ width: `${(p.min / soma) * 100}%` }}
+              title={`${p.rotulo}: ${fmtMin(p.min)}`}
+            />
+          ) : null,
+        )}
+      </div>
+      <dl className="mt-3 grid gap-1.5 text-xs">
+        {partes.map((p) => (
+          <div key={p.rotulo} className="flex items-center justify-between gap-3">
+            <dt className="flex items-center gap-1.5 text-slate-600">
+              <span className={`inline-block h-2 w-2 rounded-full ${p.cor}`} />
+              {p.rotulo}
+            </dt>
+            <dd className="font-semibold tabular-nums text-slate-800">{fmtMin(p.min)}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
