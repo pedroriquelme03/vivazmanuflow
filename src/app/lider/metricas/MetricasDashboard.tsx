@@ -630,8 +630,8 @@ export function MetricasDashboard({
               )}
               {anteriores && (
                 <p className="text-xs text-slate-400">
-                  Setas comparam com {fmtDia(periodoComparado.inicio)} a{" "}
-                  {fmtDia(periodoComparado.fim)} (mesmo tamanho de período).
+                  ▲▼ “antes” = de {fmtDia(periodoComparado.inicio)} a{" "}
+                  {fmtDia(periodoComparado.fim)}, o mesmo tanto de dias logo antes.
                 </p>
               )}
             </div>
@@ -672,7 +672,7 @@ export function MetricasDashboard({
                     atual={pctSla}
                     anterior={pct(anteriores.sla_cumprido, anteriores.sla_total)}
                     melhorSeMaior
-                    pontos
+                    formato="pct"
                   />
                 )
               }
@@ -690,7 +690,7 @@ export function MetricasDashboard({
                       atual={pctConclusao}
                       anterior={pct(anteriores.concluidas, anteriores.total_criadas)}
                       melhorSeMaior
-                      pontos
+                      formato="pct"
                     />
                   )
                 }
@@ -709,6 +709,7 @@ export function MetricasDashboard({
                       atual={dados.tempo_medio_min}
                       anterior={anteriores.tempo_medio_min}
                       melhorSeMaior={false}
+                      formato="tempo"
                     />
                   )
                 }
@@ -1231,27 +1232,38 @@ function Kpi({
 }
 
 /**
- * Seta de comparação com o período anterior.
+ * Comparação com o período anterior, em palavras:
+ *   número → "▲ 12% a mais · antes: 40"
+ *   %      → "▼ caiu · antes: 71%"
+ *   tempo  → "▲ mais lento · antes: 10h 44min"
  * melhorSeMaior: true = subir é bom (verde), false = descer é bom,
- * undefined = neutro. pontos: valores já são %, mostra diferença em p.p.
+ * undefined = neutro (cinza).
  */
 function Variacao({
   atual,
   anterior,
   melhorSeMaior,
-  pontos = false,
+  formato = "numero",
 }: {
   atual: number | null;
   anterior: number | null;
   melhorSeMaior?: boolean;
-  pontos?: boolean;
+  formato?: "numero" | "pct" | "tempo";
 }) {
   if (atual == null || anterior == null) {
-    return <p className="mt-1 text-[11px] text-slate-400">sem base anterior</p>;
+    return (
+      <p className="mt-1 text-[11px] text-slate-400">
+        sem dado no período anterior
+      </p>
+    );
   }
+  const valorAntes =
+    formato === "pct" ? `${anterior}%` : formato === "tempo" ? fmtMin(anterior) : anterior;
   const diff = atual - anterior;
   if (diff === 0) {
-    return <p className="mt-1 text-[11px] text-slate-400">= igual ao anterior</p>;
+    return (
+      <p className="mt-1 text-[11px] text-slate-400">igual ao período anterior</p>
+    );
   }
   const subiu = diff > 0;
   const cor =
@@ -1260,15 +1272,24 @@ function Variacao({
       : subiu === melhorSeMaior
         ? "text-emerald-600"
         : "text-red-600";
-  const texto = pontos
-    ? `${Math.abs(diff)} p.p.`
-    : anterior === 0
-      ? `+${diff}`
-      : `${Math.abs(Math.round((diff / anterior) * 100))}%`;
+  let texto: string;
+  if (formato === "tempo") {
+    texto = subiu ? "mais lento" : "mais rápido";
+  } else if (formato === "pct") {
+    texto = subiu ? "subiu" : "caiu";
+  } else if (anterior === 0) {
+    texto = `${diff} a mais`;
+  } else {
+    const p = Math.abs(Math.round((diff / anterior) * 100));
+    texto = `${p}% a ${subiu ? "mais" : "menos"}`;
+  }
   return (
-    <p className={`mt-1 text-[11px] font-medium ${cor}`}>
-      {subiu ? "▲" : "▼"} {texto}{" "}
-      <span className="font-normal text-slate-400">(antes {pontos ? `${anterior}%` : anterior})</span>
+    <p
+      className={`mt-1 text-[11px] font-medium ${cor}`}
+      title="Comparado com o período de mesmo tamanho logo antes"
+    >
+      {subiu ? "▲" : "▼"} {texto}
+      <span className="font-normal text-slate-400"> · antes: {valorAntes}</span>
     </p>
   );
 }
