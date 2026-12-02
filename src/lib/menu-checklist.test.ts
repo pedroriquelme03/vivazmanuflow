@@ -13,7 +13,6 @@ describe("menuChecklist", () => {
     expect(rotulos("admin")).toEqual([
       "Início",
       "Preencher checklist",
-      "Relatório diário",
       "Inspeções",
       "Kanban",
       "Gerenciar checklists",
@@ -35,18 +34,16 @@ describe("menuChecklist", () => {
     ]);
   });
 
-  it("líder da Governança vê o relatório diário; líder da Recreação vê Relatórios", () => {
-    expect(rotulos("lider", { governanca: true, recreacao: false })).toContain("Relatório diário");
+  it("líder da Recreação vê Relatórios; o relatório diário fica oculto até para a Governança", () => {
     expect(rotulos("lider", { governanca: false, recreacao: true })).toContain("Relatórios");
-    expect(rotulos("lider", { governanca: false, recreacao: true })).not.toContain("Relatório diário");
+    expect(rotulos("lider", { governanca: true, recreacao: false })).not.toContain("Relatório diário");
   });
 
-  it("aplicador preenche; vê o relatório diário só se for da Governança", () => {
+  it("aplicador preenche e vê o painel", () => {
     expect(rotulos("camareira")).toEqual(["Início", "Preencher checklist", "Como funciona"]);
     expect(rotulos("camareira", { governanca: true, recreacao: false })).toEqual([
       "Início",
       "Preencher checklist",
-      "Relatório diário",
       "Como funciona",
     ]);
     expect(rotulos(null)).toEqual([]);
