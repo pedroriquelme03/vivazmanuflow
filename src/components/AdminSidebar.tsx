@@ -195,7 +195,8 @@ const NAV: NavItem[] = [
       (p.startsWith("/lider/") &&
         !p.startsWith("/lider/metricas") &&
         !p.startsWith("/lider/preventivas") &&
-        !p.startsWith("/lider/sistemas")),
+        !p.startsWith("/lider/sistemas") &&
+        !p.startsWith("/lider/ideias")),
     icone: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
         <rect x="3" y="4" width="7" height="16" rx="1.5" />
@@ -225,6 +226,21 @@ const NAV: NavItem[] = [
     icone: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
         <path strokeLinecap="round" strokeLinejoin="round" d="M4 19V9M10 19V5M16 19v-7M22 19H2" />
+      </svg>
+    ),
+  },
+  {
+    href: "/lider/ideias",
+    rotulo: "Ideias",
+    soTi: true,
+    match: (p) => p.startsWith("/lider/ideias"),
+    icone: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2V16h5v-.2c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3z"
+        />
       </svg>
     ),
   },
@@ -293,7 +309,7 @@ export function AdminSidebar({
       }
       return;
     }
-    if (pathname.startsWith("/lider/sistemas")) {
+    if (pathname.startsWith("/lider/sistemas") || pathname.startsWith("/lider/ideias")) {
       router.replace("/lider");
     }
   }, [ambiente, ti, pathname, router]);
