@@ -2181,6 +2181,8 @@ export type Database = {
           p_status?: Database["public"]["Enums"]["demanda_status"]
           p_arquivado?: boolean
           p_ambiente?: Database["public"]["Enums"]["ambiente_equipe"]
+          p_tipo?: string
+          p_projeto_id?: string
         }
         Returns: Json
       }
