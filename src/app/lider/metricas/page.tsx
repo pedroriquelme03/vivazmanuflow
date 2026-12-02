@@ -25,7 +25,7 @@ export default async function MetricasPage() {
     { data: setores },
     { data: propriedades },
     { data: locais },
-    eventosRes,
+    projetosRes,
   ] = await Promise.all([
     supabase
       .from("usuarios")
@@ -40,7 +40,7 @@ export default async function MetricasPage() {
       .select("id, nome, propriedade_id")
       .eq("ativo", true)
       .order("nome"),
-    supabase.from("eventos").select("id, nome").eq("ativo", true).order("nome"),
+    supabase.rpc("listar_projetos_ativos"),
   ]);
 
   let colaboradores = (equipeRes.data ?? []).map(({ id, nome }) => ({
@@ -69,7 +69,7 @@ export default async function MetricasPage() {
         setores={setores ?? []}
         propriedades={propriedades ?? []}
         locais={locais ?? []}
-        eventos={eventosRes.data ?? []}
+        projetos={(projetosRes.data ?? []).map(({ id, nome }) => ({ id, nome }))}
       />
     </PainelComAmbiente>
   );

@@ -31,10 +31,46 @@ type Metricas = {
   erros_sentry?: number;
   ocorrencias_sentry?: number;
   por_erro_sentry?: { sistema: string; chamados: number; ocorrencias: number }[];
-  ranking: { nome: string; total: number; tempo_medio_min: number | null; pct_prazo: number | null }[];
+  ranking: {
+    nome: string;
+    total: number;
+    rotina?: number;
+    projetos?: number;
+    tempo_medio_min: number | null;
+    pct_prazo: number | null;
+  }[];
   por_hora: { hora: number; total: number }[];
   por_dia_semana: { dow: number; total: number }[];
+  // Campos do SQL 20261202120000_metricas_projetos.sql (ausentes antes de rodar).
+  atrasadas_agora?: number;
+  tempo_ate_atribuir_min?: number | null;
+  por_tipo?: TipoResumo[];
+  por_projeto?: ProjetoResumo[];
+  por_status?: { status: string; total: number }[];
+  por_dia?: { dia: string; criadas: number; concluidas: number }[];
 };
+
+type TipoResumo = {
+  tipo: "rotina" | "projeto";
+  total: number;
+  concluidas: number;
+  abertas: number;
+  canceladas: number;
+  tempo_medio_min: number | null;
+  sla_total: number;
+  sla_cumprido: number;
+};
+
+type ProjetoResumo = {
+  projeto: string;
+  total: number;
+  concluidas: number;
+  abertas: number;
+  tempo_medio_min: number | null;
+  pct_prazo: number | null;
+};
+
+const SQL_PROJETOS = "supabase/migrations/20261202120000_metricas_projetos.sql";
 
 type Opcao = { id: string; nome: string };
 type LocalOpcao = { id: string; nome: string; propriedade_id: string };
@@ -53,8 +89,8 @@ type Filtros = {
   propriedadeId: string;
   localId: string;
   prioridade: "" | Enums<"demanda_prioridade">;
-  eventoId: string;
-  somenteEventos: "" | "sim" | "nao";
+  tipo: "" | "rotina" | "projeto";
+  projetoId: string;
   status: ColunaQuadro;
 };
 
@@ -130,10 +166,19 @@ function filtrosPadrao(): Filtros {
     propriedadeId: "",
     localId: "",
     prioridade: "",
-    eventoId: "",
-    somenteEventos: "",
+    tipo: "",
+    projetoId: "",
     status: "",
   };
+}
+
+function pct(parte: number, total: number): number | null {
+  return total > 0 ? Math.round((parte / total) * 100) : null;
+}
+
+function fmtDia(iso: string) {
+  const [, m, d] = iso.split("-");
+  return `${d}/${m}`;
 }
 
 function fmtMin(min: number | null): string {
@@ -150,14 +195,14 @@ export function MetricasDashboard({
   setores,
   propriedades,
   locais,
-  eventos,
+  projetos,
 }: {
   ambiente: AmbienteEquipe;
   colaboradores: Opcao[];
   setores: SetorOpcao[];
   propriedades: Opcao[];
   locais: LocalOpcao[];
-  eventos: Opcao[];
+  projetos: Opcao[];
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [filtros, setFiltros] = useState<Filtros>(filtrosPadrao);
@@ -205,20 +250,22 @@ export function MetricasDashboard({
     if (filtros.prioridade) {
       tags.push(`Prioridade: ${PRIO_LABEL[filtros.prioridade]}`);
     }
-    if (ambiente !== "ti" && filtros.eventoId) {
-      tags.push(`Evento: ${eventos.find((e) => e.id === filtros.eventoId)?.nome ?? "?"}`);
+    if (ambiente !== "ti" && filtros.tipo === "rotina") {
+      tags.push("Somente chamados de rotina");
     }
-    if (ambiente !== "ti" && filtros.somenteEventos === "sim") {
-      tags.push("Somente eventos");
+    if (ambiente !== "ti" && filtros.tipo === "projeto" && !filtros.projetoId) {
+      tags.push("Somente projetos");
     }
-    if (ambiente !== "ti" && filtros.somenteEventos === "nao") {
-      tags.push("Somente rotina");
+    if (ambiente !== "ti" && filtros.projetoId) {
+      tags.push(
+        `Projeto: ${projetos.find((p) => p.id === filtros.projetoId)?.nome ?? "?"}`,
+      );
     }
     if (filtros.status) {
       tags.push(`Status: ${STATUS_FILTRO_LABEL[filtros.status] ?? filtros.status}`);
     }
     return tags;
-  }, [filtros, colaboradores, setores, propriedades, locais, eventos, ambiente]);
+  }, [filtros, colaboradores, setores, propriedades, locais, projetos, ambiente]);
 
   const periodoInvalido =
     !filtros.inicio || !filtros.fim || filtros.inicio > filtros.fim;
@@ -239,13 +286,9 @@ export function MetricasDashboard({
     if (filtros.propriedadeId) args.p_propriedade_id = filtros.propriedadeId;
     if (ambiente !== "ti" && filtros.localId) args.p_local_id = filtros.localId;
     if (filtros.prioridade) args.p_prioridade = filtros.prioridade;
-    if (ambiente !== "ti" && filtros.eventoId) args.p_evento_id = filtros.eventoId;
-    if (ambiente !== "ti" && filtros.somenteEventos === "sim") {
-      args.p_somente_eventos = true;
-    }
-    if (ambiente !== "ti" && filtros.somenteEventos === "nao") {
-      args.p_somente_eventos = false;
-    }
+    if (ambiente !== "ti" && filtros.tipo) args.p_tipo = filtros.tipo;
+    if (ambiente !== "ti" && filtros.projetoId) args.p_projeto_id = filtros.projetoId;
+    const usaFiltroNovo = args.p_tipo != null || args.p_projeto_id != null;
     if (filtros.status === "arquivado") {
       args.p_arquivado = true;
     } else if (filtros.status) {
@@ -273,7 +316,9 @@ export function MetricasDashboard({
     if (error) {
       setErro(
         error.message.includes("Could not find") || error.message.includes("function")
-          ? "Rode o SQL em supabase/migrations/20260813200000_metricas_filtro_status.sql no Supabase."
+          ? usaFiltroNovo
+            ? `Para filtrar rotina e projetos, rode o SQL em ${SQL_PROJETOS} no Supabase.`
+            : "Rode o SQL em supabase/migrations/20260813200000_metricas_filtro_status.sql no Supabase."
           : error.message,
       );
       setDados(null);
@@ -300,12 +345,12 @@ export function MetricasDashboard({
           next.localId = "";
           mudou = true;
         }
-        if (next.eventoId) {
-          next.eventoId = "";
+        if (next.tipo) {
+          next.tipo = "";
           mudou = true;
         }
-        if (next.somenteEventos) {
-          next.somenteEventos = "";
+        if (next.projetoId) {
+          next.projetoId = "";
           mudou = true;
         }
       }
@@ -327,6 +372,9 @@ export function MetricasDashboard({
         next.localId = "";
         next.setorId = "";
       }
+      // Escolher um projeto já é olhar só projetos; rotina não tem projeto.
+      if (chave === "projetoId" && valor) next.tipo = "projeto";
+      if (chave === "tipo" && valor !== "projeto") next.projetoId = "";
       return next;
     });
   }
@@ -337,7 +385,12 @@ export function MetricasDashboard({
       : null;
 
   const selectCls =
-    "w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30";
+    "w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 disabled:bg-slate-100 disabled:text-slate-400";
+
+  const temCamposNovos = dados?.por_tipo != null;
+  const pctConclusao = dados ? pct(dados.concluidas, dados.total_criadas) : null;
+  const mostrarProjetos = ambiente !== "ti" && filtros.tipo !== "rotina";
+  const separaRanking = ambiente !== "ti" && temCamposNovos && !filtros.tipo;
 
   return (
     <main className="mx-auto w-full min-h-0 min-w-0 max-w-5xl flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:py-6">
@@ -474,30 +527,28 @@ export function MetricasDashboard({
               <>
                 <select
                   className={selectCls}
-                  value={filtros.eventoId}
-                  onChange={(e) => setFiltro("eventoId", e.target.value)}
+                  value={filtros.tipo}
+                  onChange={(e) =>
+                    setFiltro("tipo", e.target.value as Filtros["tipo"])
+                  }
                 >
-                  <option value="">Todos os eventos</option>
-                  {eventos.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.nome}
-                    </option>
-                  ))}
+                  <option value="">Rotina + projetos</option>
+                  <option value="rotina">Somente chamados de rotina</option>
+                  <option value="projeto">Somente projetos</option>
                 </select>
 
                 <select
                   className={selectCls}
-                  value={filtros.somenteEventos}
-                  onChange={(e) =>
-                    setFiltro(
-                      "somenteEventos",
-                      e.target.value as Filtros["somenteEventos"],
-                    )
-                  }
+                  value={filtros.projetoId}
+                  onChange={(e) => setFiltro("projetoId", e.target.value)}
+                  disabled={filtros.tipo === "rotina"}
                 >
-                  <option value="">Rotina + eventos</option>
-                  <option value="sim">Somente demandas de evento</option>
-                  <option value="nao">Somente manutenção de rotina</option>
+                  <option value="">Todos os projetos</option>
+                  {projetos.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nome}
+                    </option>
+                  ))}
                 </select>
               </>
             )}
@@ -540,6 +591,59 @@ export function MetricasDashboard({
               cor={pctSla != null && pctSla >= 80 ? "text-emerald-600" : "text-red-600"}
             />
           </div>
+
+          {temCamposNovos && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Kpi
+                titulo="Taxa de conclusão"
+                valor={pctConclusao == null ? "—" : `${pctConclusao}%`}
+              />
+              <Kpi
+                titulo="Atrasadas agora"
+                valor={dados.atrasadas_agora ?? 0}
+                cor={(dados.atrasadas_agora ?? 0) > 0 ? "text-red-600" : "text-slate-800"}
+              />
+              <Kpi
+                titulo="Até alguém pegar"
+                valor={fmtMin(dados.tempo_ate_atribuir_min ?? null)}
+              />
+              <Kpi titulo="Canceladas" valor={dados.canceladas} cor="text-slate-500" />
+            </div>
+          )}
+
+          {ambiente !== "ti" &&
+            (dados.por_tipo == null ? (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                Rode o SQL em <code className="text-xs">{SQL_PROJETOS}</code> no
+                Supabase para ver rotina e projetos separados.
+              </p>
+            ) : (
+              <Painel titulo="Rotina x Projetos">
+                <ComparativoTipos itens={dados.por_tipo} />
+              </Painel>
+            ))}
+
+          {mostrarProjetos && dados.por_projeto != null && (
+            <Painel titulo="Por projeto">
+              <TabelaProjetos itens={dados.por_projeto} />
+            </Painel>
+          )}
+
+          {temCamposNovos && (
+            <div className="grid gap-5 md:grid-cols-2">
+              <Painel titulo="Por status">
+                <BarList
+                  itens={(dados.por_status ?? []).map((s) => ({
+                    rotulo: STATUS_FILTRO_LABEL[s.status] ?? s.status,
+                    valor: s.total,
+                  }))}
+                />
+              </Painel>
+              <Painel titulo="Criados por dia">
+                <DiaChart itens={dados.por_dia ?? []} />
+              </Painel>
+            </div>
+          )}
 
           <div className="grid gap-5 md:grid-cols-2">
             <Painel titulo="Tempo médio de atendimento">
@@ -675,7 +779,9 @@ export function MetricasDashboard({
                         {r.nome}
                       </span>
                       <span className="shrink-0 text-xs text-slate-500">
-                        {r.total} · {fmtMin(r.tempo_medio_min)} ·{" "}
+                        {r.total}
+                        {separaRanking && ` (${r.rotina ?? 0}R/${r.projetos ?? 0}P)`} ·{" "}
+                        {fmtMin(r.tempo_medio_min)} ·{" "}
                         {r.pct_prazo == null ? "—" : `${r.pct_prazo}%`}
                       </span>
                     </div>
@@ -687,6 +793,12 @@ export function MetricasDashboard({
                       <tr className="text-left text-xs text-slate-400">
                         <th className="pb-2 font-medium">Colaborador</th>
                         <th className="pb-2 text-right font-medium">Concluídas</th>
+                        {separaRanking && (
+                          <>
+                            <th className="pb-2 text-right font-medium">Rotina</th>
+                            <th className="pb-2 text-right font-medium">Projetos</th>
+                          </>
+                        )}
                         <th className="pb-2 text-right font-medium">Tempo médio</th>
                         <th className="pb-2 text-right font-medium">No prazo</th>
                       </tr>
@@ -696,6 +808,12 @@ export function MetricasDashboard({
                         <tr key={r.nome} className="border-t border-slate-100">
                           <td className="py-2 font-medium text-slate-700">{r.nome}</td>
                           <td className="py-2 text-right">{r.total}</td>
+                          {separaRanking && (
+                            <>
+                              <td className="py-2 text-right">{r.rotina ?? 0}</td>
+                              <td className="py-2 text-right">{r.projetos ?? 0}</td>
+                            </>
+                          )}
                           <td className="py-2 text-right">{fmtMin(r.tempo_medio_min)}</td>
                           <td className="py-2 text-right">
                             {r.pct_prazo == null ? "—" : `${r.pct_prazo}%`}
@@ -743,6 +861,220 @@ export function MetricasDashboard({
         </div>
       )}
     </main>
+  );
+}
+
+const TIPO_INFO: Record<TipoResumo["tipo"], { rotulo: string; barra: string; texto: string }> = {
+  rotina: { rotulo: "Chamados de rotina", barra: "bg-brand-500", texto: "text-brand-700" },
+  projeto: { rotulo: "Projetos", barra: "bg-indigo-500", texto: "text-indigo-700" },
+};
+
+function ComparativoTipos({ itens }: { itens: TipoResumo[] }) {
+  const total = itens.reduce((soma, i) => soma + i.total, 0);
+  if (total === 0) return <p className="text-sm text-slate-400">Sem dados no período.</p>;
+  const tipos: TipoResumo["tipo"][] = ["rotina", "projeto"];
+  const linhas = tipos.map(
+    (tipo) =>
+      itens.find((i) => i.tipo === tipo) ?? {
+        tipo,
+        total: 0,
+        concluidas: 0,
+        abertas: 0,
+        canceladas: 0,
+        tempo_medio_min: null,
+        sla_total: 0,
+        sla_cumprido: 0,
+      },
+  );
+
+  return (
+    <div className="grid gap-4">
+      <div>
+        <div className="flex h-3 overflow-hidden rounded-full bg-slate-100">
+          {linhas.map((l) =>
+            l.total > 0 ? (
+              <div
+                key={l.tipo}
+                className={TIPO_INFO[l.tipo].barra}
+                style={{ width: `${(l.total / total) * 100}%` }}
+                title={`${TIPO_INFO[l.tipo].rotulo}: ${l.total}`}
+              />
+            ) : null,
+          )}
+        </div>
+        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+          {linhas.map((l) => (
+            <span key={l.tipo} className="flex items-center gap-1.5">
+              <span className={`inline-block h-2 w-2 rounded-full ${TIPO_INFO[l.tipo].barra}`} />
+              {TIPO_INFO[l.tipo].rotulo}: {l.total} ({pct(l.total, total) ?? 0}%)
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        {linhas.map((l) => {
+          const sla = pct(l.sla_cumprido, l.sla_total);
+          const conclusao = pct(l.concluidas, l.total);
+          return (
+            <div key={l.tipo} className="rounded-lg border border-slate-100 bg-slate-50/60 p-3">
+              <p className={`mb-2 text-sm font-semibold ${TIPO_INFO[l.tipo].texto}`}>
+                {TIPO_INFO[l.tipo].rotulo}
+              </p>
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                <Dado rotulo="Criados" valor={l.total} />
+                <Dado rotulo="Concluídos" valor={l.concluidas} />
+                <Dado rotulo="Em aberto" valor={l.abertas} />
+                <Dado rotulo="Cancelados" valor={l.canceladas} />
+                <Dado
+                  rotulo="Taxa de conclusão"
+                  valor={conclusao == null ? "—" : `${conclusao}%`}
+                />
+                <Dado rotulo="Tempo médio" valor={fmtMin(l.tempo_medio_min)} />
+                <Dado
+                  rotulo="No prazo"
+                  valor={sla == null ? "—" : `${sla}% (${l.sla_cumprido}/${l.sla_total})`}
+                />
+              </dl>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Dado({ rotulo, valor }: { rotulo: string; valor: number | string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-slate-500">{rotulo}</dt>
+      <dd className="font-semibold tabular-nums text-slate-800">{valor}</dd>
+    </div>
+  );
+}
+
+function TabelaProjetos({ itens }: { itens: ProjetoResumo[] }) {
+  if (itens.length === 0) {
+    return <p className="text-sm text-slate-400">Nenhum chamado de projeto no período.</p>;
+  }
+  return (
+    <>
+      <div className="grid gap-2 sm:hidden">
+        {itens.map((p) => (
+          <div
+            key={p.projeto}
+            className="border-b border-slate-100 pb-2 last:border-0 last:pb-0"
+          >
+            <p className="truncate text-sm font-medium text-slate-700">{p.projeto}</p>
+            <p className="text-xs text-slate-500">
+              {p.total} criados · {p.concluidas} concluídos · {p.abertas} em aberto ·{" "}
+              {fmtMin(p.tempo_medio_min)} ·{" "}
+              {p.pct_prazo == null ? "—" : `${p.pct_prazo}% no prazo`}
+            </p>
+          </div>
+        ))}
+      </div>
+      <div className="hidden overflow-x-auto sm:block">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-slate-400">
+              <th className="pb-2 font-medium">Projeto</th>
+              <th className="pb-2 text-right font-medium">Criados</th>
+              <th className="pb-2 text-right font-medium">Concluídos</th>
+              <th className="pb-2 text-right font-medium">Em aberto</th>
+              <th className="pb-2 text-right font-medium">Progresso</th>
+              <th className="pb-2 text-right font-medium">Tempo médio</th>
+              <th className="pb-2 text-right font-medium">No prazo</th>
+            </tr>
+          </thead>
+          <tbody>
+            {itens.map((p) => {
+              const progresso = pct(p.concluidas, p.total) ?? 0;
+              return (
+                <tr key={p.projeto} className="border-t border-slate-100">
+                  <td className="py-2 font-medium text-slate-700">{p.projeto}</td>
+                  <td className="py-2 text-right tabular-nums">{p.total}</td>
+                  <td className="py-2 text-right tabular-nums">{p.concluidas}</td>
+                  <td className="py-2 text-right tabular-nums">{p.abertas}</td>
+                  <td className="py-2 pl-3">
+                    <div className="ml-auto flex w-24 items-center gap-2">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-indigo-500"
+                          style={{ width: `${progresso}%` }}
+                        />
+                      </div>
+                      <span className="w-8 text-right text-xs tabular-nums text-slate-500">
+                        {progresso}%
+                      </span>
+                    </div>
+                  </td>
+                  <td className="py-2 text-right">{fmtMin(p.tempo_medio_min)}</td>
+                  <td className="py-2 text-right">
+                    {p.pct_prazo == null ? "—" : `${p.pct_prazo}%`}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function DiaChart({
+  itens,
+}: {
+  itens: { dia: string; criadas: number; concluidas: number }[];
+}) {
+  if (itens.length === 0) {
+    return <p className="text-sm text-slate-400">Sem dados no período.</p>;
+  }
+  const max = Math.max(1, ...itens.map((i) => i.criadas));
+  const passoRotulo = Math.max(1, Math.ceil(itens.length / 6));
+  return (
+    <div>
+      <div className="flex h-36 items-stretch gap-px">
+        {itens.map((i) => (
+          <div
+            key={i.dia}
+            className="relative flex min-w-0 flex-1 flex-col justify-end"
+            title={`${fmtDia(i.dia)}: ${i.criadas} criados, ${i.concluidas} já concluídos`}
+          >
+            <div
+              className="relative w-full overflow-hidden rounded-t bg-brand-200"
+              style={{ height: `${(i.criadas / max) * 100}%`, minHeight: "4px" }}
+            >
+              <div
+                className="absolute inset-x-0 bottom-0 bg-brand-600"
+                style={{ height: `${i.criadas ? (i.concluidas / i.criadas) * 100 : 0}%` }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-1 flex">
+        {itens.map((i, idx) => (
+          <span
+            key={i.dia}
+            className={`min-w-0 flex-1 text-center text-[9px] ${
+              idx % passoRotulo === 0 ? "text-slate-400" : "text-transparent"
+            }`}
+          >
+            {fmtDia(i.dia)}
+          </span>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 text-xs text-slate-500">
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block h-2 w-2 rounded-sm bg-brand-200" /> Criados
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block h-2 w-2 rounded-sm bg-brand-600" /> Desses, já concluídos
+        </span>
+      </div>
+    </div>
   );
 }
 
