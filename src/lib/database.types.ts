@@ -623,6 +623,92 @@ export type Database = {
         }
         Relationships: []
       }
+      ti_ideias: {
+        Row: {
+          id: string
+          titulo: string
+          subtitulo: string | null
+          tipo: string
+          status: string
+          prioridade: string
+          quem_pediu: string | null
+          setor: string | null
+          responsavel: string | null
+          problema: string | null
+          proposta: string | null
+          beneficios: string | null
+          informacoes: Json
+          topicos: Json
+          tags: string[]
+          esforco: string | null
+          custo_estimado: string | null
+          data_inicio: string | null
+          data_prevista: string | null
+          fixada: boolean
+          criado_por: string | null
+          criado_em: string
+          atualizado_em: string
+        }
+        Insert: {
+          id?: string
+          titulo: string
+          subtitulo?: string | null
+          tipo?: string
+          status?: string
+          prioridade?: string
+          quem_pediu?: string | null
+          setor?: string | null
+          responsavel?: string | null
+          problema?: string | null
+          proposta?: string | null
+          beneficios?: string | null
+          informacoes?: Json
+          topicos?: Json
+          tags?: string[]
+          esforco?: string | null
+          custo_estimado?: string | null
+          data_inicio?: string | null
+          data_prevista?: string | null
+          fixada?: boolean
+          criado_por?: string | null
+          criado_em?: string
+          atualizado_em?: string
+        }
+        Update: {
+          id?: string
+          titulo?: string
+          subtitulo?: string | null
+          tipo?: string
+          status?: string
+          prioridade?: string
+          quem_pediu?: string | null
+          setor?: string | null
+          responsavel?: string | null
+          problema?: string | null
+          proposta?: string | null
+          beneficios?: string | null
+          informacoes?: Json
+          topicos?: Json
+          tags?: string[]
+          esforco?: string | null
+          custo_estimado?: string | null
+          data_inicio?: string | null
+          data_prevista?: string | null
+          fixada?: boolean
+          criado_por?: string | null
+          criado_em?: string
+          atualizado_em?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ti_ideias_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       projetos: {
         Row: {
           id: string
