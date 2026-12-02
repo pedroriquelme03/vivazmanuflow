@@ -45,9 +45,10 @@ CREATE TRIGGER demanda_concluir_atribui
   FOR EACH ROW
   EXECUTE FUNCTION public.trg_demanda_concluir_atribui();
 
--- Correção dos dados antigos: chamados de TI sem responsável vão para o
--- Gabriel (ti.vivazcataratas@gmail.com). Cancelados ficam como estão.
--- Os que ainda estão "aberta" passam para "atribuida", como no resto do sistema.
+-- Correção dos dados antigos: chamados de TI CONCLUÍDOS sem responsável vão
+-- para o Gabriel (ti.vivazcataratas@gmail.com). Abertos e cancelados ficam
+-- como estão. (A primeira versão deste arquivo pegava também os abertos;
+-- 20261202190000 desfaz isso no banco que já rodou a versão antiga.)
 DO $$
 DECLARE
   v_gabriel uuid;
@@ -65,12 +66,8 @@ BEGIN
   UPDATE public.demandas
   SET
     colaborador_id = v_gabriel,
-    atribuido_em = COALESCE(atribuido_em, concluido_em, now()),
-    status = CASE
-      WHEN status = 'aberta'::public.demanda_status THEN 'atribuida'::public.demanda_status
-      ELSE status
-    END
+    atribuido_em = COALESCE(atribuido_em, concluido_em, now())
   WHERE ambiente = 'ti'::public.ambiente_equipe
     AND colaborador_id IS NULL
-    AND status <> 'cancelada'::public.demanda_status;
+    AND status = 'concluida'::public.demanda_status;
 END $$;
