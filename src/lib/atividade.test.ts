@@ -3,6 +3,7 @@ import {
   dispositivoCurto,
   duracaoSessao,
   formatarDuracao,
+  periodoDoFiltro,
   nomeDaTela,
   resumoPorPessoa,
   sessaoOnline,
@@ -107,5 +108,46 @@ describe("sessaoOnline / resumoPorPessoa", () => {
     expect(r[0]).toMatchObject({ acessos: 2, acoes: 1, online: true, ultimoAcesso: base.ultimo_sinal });
     expect(r[0].tempoMs).toBe(13 * 60_000);
     expect(r[1]).toMatchObject({ acessos: 1, acoes: 2, online: false });
+  });
+});
+
+describe("resumoPorPessoa com a equipe", () => {
+  it("mostra quem não entrou no fim, sem último acesso", () => {
+    const r = resumoPorPessoa([base], [], Date.parse(base.ultimo_sinal), [
+      { id: "u9", nome: "Zé" },
+      { id: "u1", nome: "Ana" },
+      { id: "u8", nome: "Bia" },
+    ]);
+    expect(r.map((p) => [p.nome, p.acessos, p.ultimoAcesso])).toEqual([
+      ["Ana", 1, base.ultimo_sinal],
+      ["Bia", 0, null],
+      ["Zé", 0, null],
+    ]);
+  });
+});
+
+describe("periodoDoFiltro", () => {
+  const agora = Date.parse("2026-12-04T15:00:00.000Z");
+
+  it("usa os últimos 7 dias por padrão e aceita os botões", () => {
+    expect(periodoDoFiltro({}, agora)).toMatchObject({ dias: 7, ateIso: null, desdeIso: "2026-11-27T15:00:00.000Z" });
+    expect(periodoDoFiltro({ dias: "30" }, agora).dias).toBe(30);
+    expect(periodoDoFiltro({ dias: "999" }, agora).dias).toBe(7);
+  });
+
+  it("datas valem o dia inteiro no horário de Brasília e trocam se vierem invertidas", () => {
+    const p = periodoDoFiltro({ de: "2026-12-03", ate: "2026-12-01" }, agora);
+    expect(p).toMatchObject({
+      dias: null,
+      de: "2026-12-01",
+      ate: "2026-12-03",
+      desdeIso: "2026-12-01T03:00:00.000Z",
+      ateIso: "2026-12-04T02:59:59.999Z",
+    });
+  });
+
+  it("ignora data inválida e aceita só uma das pontas", () => {
+    expect(periodoDoFiltro({ de: "ontem" }, agora).dias).toBe(7);
+    expect(periodoDoFiltro({ ate: "2026-12-02" }, agora)).toMatchObject({ dias: null, de: null, ateIso: "2026-12-03T02:59:59.999Z" });
   });
 });

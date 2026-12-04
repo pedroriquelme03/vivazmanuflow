@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getPerfil, rotaInicial } from "@/lib/auth";
+import { periodoDoFiltro } from "@/lib/atividade";
 import { createClient } from "@/lib/supabase/server";
 import { PainelComAmbiente } from "@/components/PainelComAmbiente";
 import { LogsApp } from "./LogsApp";
@@ -7,41 +8,46 @@ import { LogsApp } from "./LogsApp";
 export const dynamic = "force-dynamic";
 
 const PERIODOS = [1, 7, 30, 90] as const;
-const LIMITE = 3000;
+const LIMITE = 5000;
 
-/** Agora e o começo do período (fora do componente: hora do pedido). */
-function periodo(dias: number) {
-  const agora = Date.now();
-  return { agora, desde: new Date(agora - dias * 24 * 60 * 60 * 1000).toISOString() };
+/** Hora do pedido (fora do componente). */
+function agoraMs() {
+  return Date.now();
 }
 
 export default async function LogsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ dias?: string }>;
+  searchParams: Promise<{ dias?: string; de?: string; ate?: string }>;
 }) {
   const perfil = await getPerfil();
   if (!perfil) redirect("/login?next=/admin/logs");
   if (perfil.role !== "admin") redirect(rotaInicial(perfil.role, perfil.ambientes));
 
-  const { dias: diasQuery } = await searchParams;
-  const dias = PERIODOS.find((d) => String(d) === diasQuery) ?? 7;
-  const { agora, desde } = periodo(dias);
+  const agora = agoraMs();
+  const periodo = periodoDoFiltro(await searchParams, agora, PERIODOS);
 
   const supabase = await createClient();
-  const [sessoesRes, logsRes] = await Promise.all([
-    supabase
-      .from("sessoes_uso")
-      .select("*")
-      .gte("ultimo_sinal", desde)
-      .order("inicio", { ascending: false })
-      .limit(LIMITE),
-    supabase
-      .from("atividade_log")
-      .select("*")
-      .gte("criado_em", desde)
-      .order("criado_em", { ascending: false })
-      .limit(LIMITE),
+  let sessoesQ = supabase
+    .from("sessoes_uso")
+    .select("*")
+    .gte("ultimo_sinal", periodo.desdeIso)
+    .order("inicio", { ascending: false })
+    .limit(LIMITE);
+  let logsQ = supabase
+    .from("atividade_log")
+    .select("*")
+    .gte("criado_em", periodo.desdeIso)
+    .order("criado_em", { ascending: false })
+    .limit(LIMITE);
+  if (periodo.ateIso) {
+    sessoesQ = sessoesQ.lte("inicio", periodo.ateIso);
+    logsQ = logsQ.lte("criado_em", periodo.ateIso);
+  }
+  const [sessoesRes, logsRes, equipeRes] = await Promise.all([
+    sessoesQ,
+    logsQ,
+    supabase.from("usuarios").select("id, nome").eq("ativo", true).order("nome"),
   ]);
 
   const erro = sessoesRes.error ?? logsRes.error;
@@ -52,11 +58,14 @@ export default async function LogsPage({
   return (
     <PainelComAmbiente perfil={perfil}>
       <LogsApp
-        dias={dias}
+        dias={periodo.dias}
+        de={periodo.de}
+        ate={periodo.ate}
         periodos={[...PERIODOS]}
         agora={agora}
         sessoes={sessoesRes.data ?? []}
         logs={logsRes.data ?? []}
+        equipe={equipeRes.data ?? []}
         cortado={(logsRes.data?.length ?? 0) >= LIMITE}
         aviso={
           semTabela

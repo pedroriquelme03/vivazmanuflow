@@ -249,6 +249,7 @@ const NAV: NavItem[] = [
     href: "/admin/logs",
     rotulo: "Logs de uso",
     soAdmin: true,
+    soTi: true,
     match: (p) => p.startsWith("/admin/logs"),
     icone: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
@@ -322,7 +323,11 @@ export function AdminSidebar({
       }
       return;
     }
-    if (pathname.startsWith("/lider/sistemas") || pathname.startsWith("/lider/ideias")) {
+    if (
+      pathname.startsWith("/lider/sistemas") ||
+      pathname.startsWith("/lider/ideias") ||
+      pathname.startsWith("/admin/logs")
+    ) {
       router.replace("/lider");
     }
   }, [ambiente, ti, pathname, router]);
