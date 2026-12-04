@@ -63,18 +63,24 @@ const POR_PAGINA = 200;
 
 export function LogsApp({
   dias,
+  de,
+  ate,
   periodos,
   agora,
   sessoes,
   logs,
+  equipe,
   cortado,
   aviso,
 }: {
-  dias: number;
+  dias: number | null;
+  de: string | null;
+  ate: string | null;
   periodos: number[];
   agora: number;
   sessoes: Sessao[];
   logs: Log[];
+  equipe: { id: string; nome: string }[];
   cortado: boolean;
   aviso: string | null;
 }) {
@@ -84,14 +90,28 @@ export function LogsApp({
   const [busca, setBusca] = useState("");
   const [tipo, setTipo] = useState<FiltroTipo>("acoes");
   const [limite, setLimite] = useState(POR_PAGINA);
+  const [dataDe, setDataDe] = useState(de ?? "");
+  const [dataAte, setDataAte] = useState(ate ?? "");
 
-  const resumo = useMemo(() => resumoPorPessoa(sessoes, logs, agora), [sessoes, logs, agora]);
+  const resumo = useMemo(
+    () => resumoPorPessoa(sessoes, logs, agora, equipe),
+    [sessoes, logs, agora, equipe],
+  );
   const pessoas = useMemo(() => {
     const nomes = new Map<string, string>();
-    for (const s of sessoes) nomes.set(s.usuario_id, s.usuario_nome);
-    for (const l of logs) if (l.usuario_id) nomes.set(l.usuario_id, l.usuario_nome);
+    for (const u of equipe) nomes.set(u.id, u.nome);
+    for (const s of sessoes) if (!nomes.has(s.usuario_id)) nomes.set(s.usuario_id, s.usuario_nome);
+    for (const l of logs) if (l.usuario_id && !nomes.has(l.usuario_id)) nomes.set(l.usuario_id, l.usuario_nome);
     return [...nomes.entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
-  }, [sessoes, logs]);
+  }, [equipe, sessoes, logs]);
+
+  function filtrarDatas() {
+    if (!dataDe && !dataAte) return router.push("/admin/logs");
+    const q = new URLSearchParams();
+    if (dataDe) q.set("de", dataDe);
+    if (dataAte) q.set("ate", dataAte);
+    router.push(`/admin/logs?${q}`);
+  }
 
   const termo = busca.trim().toLowerCase();
   const sessoesFiltradas = sessoes.filter(
@@ -160,9 +180,53 @@ export function LogsApp({
         ))}
       </div>
 
+      <form
+        className="mt-2 flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          filtrarDatas();
+        }}
+      >
+        <label className="grid gap-0.5 text-xs font-medium text-slate-500">
+          De
+          <input
+            type="date"
+            value={dataDe}
+            onChange={(e) => setDataDe(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800"
+          />
+        </label>
+        <label className="grid gap-0.5 text-xs font-medium text-slate-500">
+          Até
+          <input
+            type="date"
+            value={dataAte}
+            onChange={(e) => setDataAte(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800"
+          />
+        </label>
+        <button
+          type="submit"
+          className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+            dias === null ? "bg-brand-600 text-white hover:bg-brand-700" : "bg-slate-800 text-white hover:bg-slate-900"
+          }`}
+        >
+          Filtrar datas
+        </button>
+        {dias === null && (
+          <Link href="/admin/logs" className="px-1 py-1.5 text-sm text-slate-500 underline hover:text-slate-700">
+            Limpar
+          </Link>
+        )}
+      </form>
+
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Cartao titulo="Online agora" valor={String(online)} destaque={online > 0} />
-        <Cartao titulo="Pessoas que entraram" valor={String(resumo.length)} />
+        <Cartao
+          titulo="Pessoas que entraram"
+          valor={String(resumo.filter((r) => r.acessos > 0).length)}
+          detalhe={equipe.length ? `de ${equipe.length} na equipe` : undefined}
+        />
         <Cartao titulo="Acessos" valor={String(sessoes.length)} />
         <Cartao
           titulo="Tempo de uso (somado)"
@@ -244,6 +308,8 @@ export function LogsApp({
                   <td className="px-4 py-2.5 text-slate-600">
                     {r.online ? (
                       <span className="font-medium text-emerald-600">Online agora</span>
+                    ) : !r.ultimoAcesso ? (
+                      <span className="text-slate-400">Não entrou no período</span>
                     ) : (
                       <span title={dataHora(r.ultimoAcesso)}>{haQuanto(r.ultimoAcesso, agora)}</span>
                     )}
