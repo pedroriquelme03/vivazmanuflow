@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import * as Sentry from "@sentry/nextjs";
+import { acaoDeVersaoAntiga, recarregarParaVersaoNova } from "@/lib/versao-antiga";
 
 export default function GlobalError({
   error,
@@ -9,6 +10,8 @@ export default function GlobalError({
   error: Error & { digest?: string };
 }) {
   useEffect(() => {
+    // Deploy novo enquanto a tela estava aberta: recarrega em vez de avisar.
+    if (acaoDeVersaoAntiga(error) && recarregarParaVersaoNova()) return;
     Sentry.captureException(error);
   }, [error]);
 
