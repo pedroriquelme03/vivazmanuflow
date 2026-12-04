@@ -6,6 +6,9 @@ import type { Database, Enums } from "@/lib/database.types";
 import type { AmbienteEquipe } from "@/lib/ambiente-equipe";
 import { recursoAmbienteAusente } from "@/lib/ambiente-equipe";
 import { GrupoFiltros } from "@/components/GrupoFiltros";
+import { BotoesExportar } from "@/components/BotoesExportar";
+import { fmtDataIso, nomeArquivo, type RelatorioDoc } from "@/lib/relatorio-exportar";
+import { AbasRelatorios } from "./AbasRelatorios";
 import {
   horasDoDia,
   picoHorario,
@@ -198,6 +201,125 @@ function pct(parte: number, total: number): number | null {
 function fmtDia(iso: string) {
   const [, m, d] = iso.split("-");
   return `${d}/${m}`;
+}
+
+/** Relatório padrão (PDF/Excel) com os números da tela. */
+function montarRelatorioIndicadores(
+  d: Metricas,
+  op: { inicio: string; fim: string; filtros: string[] },
+): RelatorioDoc {
+  const t = (v: number | null | undefined) => (v == null ? "—" : fmtMin(v));
+  const p = (v: number | null | undefined) => (v == null ? "—" : `${v}%`);
+  const resumo: NonNullable<RelatorioDoc["resumo"]> = [
+    ["Chamados criados no período", d.total_criadas],
+    ["Concluídos", d.concluidas],
+    ["Taxa de conclusão", p(pct(d.concluidas, d.total_criadas))],
+    ["Abertos agora", d.abertas_agora],
+    ["Cancelados", d.canceladas],
+    ["SLA cumprido", `${p(pct(d.sla_cumprido, d.sla_total))} (${d.sla_cumprido} de ${d.sla_total})`],
+    ["Tempo médio de execução", t(d.tempo_medio_min)],
+  ];
+  if (d.atrasadas_agora != null) resumo.push(["Atrasados agora", d.atrasadas_agora]);
+  if (d.tempo_ate_atribuir_min !== undefined) {
+    resumo.push(["Tempo médio até alguém pegar", t(d.tempo_ate_atribuir_min)]);
+  }
+  const secoes: RelatorioDoc["secoes"] = [];
+  if (d.etapas) {
+    secoes.push({
+      titulo: "Tempo médio de cada etapa",
+      colunas: ["Etapa", "Tempo médio"],
+      direita: [1],
+      linhas: [
+        ["Esperando alguém pegar", t(d.etapas.ate_pegar_min)],
+        ["Pegou até começar", t(d.etapas.ate_comecar_min)],
+        ["Execução", t(d.etapas.execucao_min)],
+        ["Total (abertura até conclusão)", t(d.etapas.total_min)],
+      ],
+    });
+  }
+  secoes.push({
+    titulo: "Por prioridade",
+    colunas: ["Prioridade", "Chamados", "Tempo médio"],
+    direita: [1, 2],
+    linhas: d.por_prioridade.map((r) => [
+      PRIO_LABEL[r.prioridade] ?? r.prioridade,
+      r.total,
+      t(r.tempo_medio_min),
+    ]),
+  });
+  if (d.por_status) {
+    secoes.push({
+      titulo: "Por status",
+      colunas: ["Status", "Chamados"],
+      direita: [1],
+      linhas: d.por_status.map((r) => [STATUS_FILTRO_LABEL[r.status] ?? r.status, r.total]),
+    });
+  }
+  secoes.push(
+    {
+      titulo: "Ranking de colaboradores",
+      colunas: ["Colaborador", "Concluídos", "Rotina", "Projetos", "Tempo médio", "No prazo"],
+      direita: [1, 2, 3, 4, 5],
+      linhas: d.ranking.map((r) => [
+        r.nome,
+        r.total,
+        r.rotina ?? "",
+        r.projetos ?? "",
+        t(r.tempo_medio_min),
+        p(r.pct_prazo),
+      ]),
+    },
+    {
+      titulo: "Por setor",
+      colunas: ["Setor", "Chamados"],
+      direita: [1],
+      linhas: d.por_setor.map((r) => [r.setor, r.total]),
+    },
+    {
+      titulo: "Por local",
+      colunas: ["Local", "Chamados"],
+      direita: [1],
+      linhas: d.por_local.map((r) => [r.local, r.total]),
+    },
+  );
+  if (d.por_sublocal && d.por_sublocal.length > 0) {
+    secoes.push({
+      titulo: "Por sublocal",
+      colunas: ["Sublocal", "Chamados"],
+      direita: [1],
+      linhas: d.por_sublocal.map((r) => [r.local, r.total]),
+    });
+  }
+  if (d.por_projeto && d.por_projeto.length > 0) {
+    secoes.push({
+      titulo: "Por projeto",
+      colunas: ["Projeto", "Chamados", "Concluídos", "Abertos", "Tempo médio", "No prazo"],
+      direita: [1, 2, 3, 4, 5],
+      linhas: d.por_projeto.map((r) => [
+        r.projeto,
+        r.total,
+        r.concluidas,
+        r.abertas,
+        t(r.tempo_medio_min),
+        p(r.pct_prazo),
+      ]),
+    });
+  }
+  if (d.por_dia && d.por_dia.length > 0) {
+    secoes.push({
+      titulo: "Por dia",
+      colunas: ["Dia", "Criados", "Concluídos"],
+      direita: [1, 2],
+      linhas: d.por_dia.map((r) => [fmtDataIso(r.dia), r.criadas, r.concluidas]),
+    });
+  }
+  return {
+    titulo: "Relatório de manutenção — indicadores",
+    subtitulo: `Período: ${fmtDataIso(op.inicio)} a ${fmtDataIso(op.fim)} (chamados criados no período)`,
+    filtros: op.filtros,
+    resumo,
+    secoes,
+  };
 }
 
 function fmtMin(min: number | null): string {
@@ -437,7 +559,25 @@ export function MetricasDashboard({
   return (
     <main className="mx-auto w-full min-h-0 min-w-0 max-w-5xl flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:py-6">
       <div className="mb-5">
-        <h1 className="mb-3 text-base font-bold text-slate-800">Relatórios</h1>
+        {ambiente === "manutencao" && <AbasRelatorios ativa="indicadores" />}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-base font-bold text-slate-800">Relatórios</h1>
+          {ambiente === "manutencao" && (
+            <BotoesExportar
+              arquivo={nomeArquivo("relatorio-manutencao", filtros.inicio, filtros.fim)}
+              desabilitado={carregando || !dados}
+              montar={() =>
+                dados
+                  ? montarRelatorioIndicadores(dados, {
+                      inicio: filtros.inicio,
+                      fim: filtros.fim,
+                      filtros: filtrosAtivos,
+                    })
+                  : null
+              }
+            />
+          )}
+        </div>
         <GrupoFiltros ativo={filtrosAtivos.length > 0}>
           <div className="flex justify-end">
             <button
