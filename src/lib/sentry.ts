@@ -51,6 +51,13 @@ function conexaoInterrompida(event: ErrorEvent) {
   );
 }
 
+/** Tela aberta de antes do deploy chamou ação que não existe mais. A tela recarrega sozinha. */
+function acaoDeDeployAntigo(event: ErrorEvent) {
+  return (event.exception?.values ?? []).some(
+    (item) => item.type === "UnrecognizedActionError",
+  );
+}
+
 function stripUrlSearch(url: string | undefined) {
   if (!url) return url;
   const corte = url.search(/[?#]/);
@@ -73,7 +80,12 @@ export function opcoesSentry() {
       tags: { sistema: TAG_SISTEMA },
     },
     beforeSend(event: ErrorEvent, _hint: EventHint) {
-      if (eventoDoWebhook(event) || ruidoDePush(event) || conexaoInterrompida(event)) {
+      if (
+        eventoDoWebhook(event) ||
+        ruidoDePush(event) ||
+        conexaoInterrompida(event) ||
+        acaoDeDeployAntigo(event)
+      ) {
         return null;
       }
       const quadro =
