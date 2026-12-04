@@ -623,6 +623,72 @@ export type Database = {
         }
         Relationships: []
       }
+      sessoes_uso: {
+        Row: {
+          id: string
+          usuario_id: string
+          usuario_nome: string
+          inicio: string
+          ultimo_sinal: string
+          fim: string | null
+          dispositivo: string | null
+          pagina_atual: string | null
+        }
+        Insert: {
+          id?: string
+          usuario_id: string
+          usuario_nome: string
+          inicio?: string
+          ultimo_sinal?: string
+          fim?: string | null
+          dispositivo?: string | null
+          pagina_atual?: string | null
+        }
+        Update: {
+          id?: string
+          usuario_id?: string
+          usuario_nome?: string
+          inicio?: string
+          ultimo_sinal?: string
+          fim?: string | null
+          dispositivo?: string | null
+          pagina_atual?: string | null
+        }
+        Relationships: []
+      }
+      atividade_log: {
+        Row: {
+          id: string
+          usuario_id: string | null
+          usuario_nome: string
+          tipo: string
+          acao: string
+          pagina: string | null
+          sessao_id: string | null
+          criado_em: string
+        }
+        Insert: {
+          id?: string
+          usuario_id?: string | null
+          usuario_nome: string
+          tipo: string
+          acao: string
+          pagina?: string | null
+          sessao_id?: string | null
+          criado_em?: string
+        }
+        Update: {
+          id?: string
+          usuario_id?: string | null
+          usuario_nome?: string
+          tipo?: string
+          acao?: string
+          pagina?: string | null
+          sessao_id?: string | null
+          criado_em?: string
+        }
+        Relationships: []
+      }
       ti_ideias: {
         Row: {
           id: string
@@ -1988,6 +2054,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      registrar_atividade: {
+        Args: { p_tipo: string; p_acao: string; p_pagina?: string; p_sessao?: string }
+        Returns: undefined
+      }
+      sessao_sinal: {
+        Args: { p_sessao?: string; p_pagina?: string; p_dispositivo?: string }
+        Returns: string | null
+      }
+      sessao_encerrar: {
+        Args: { p_sessao: string }
+        Returns: undefined
+      }
       gov_marcar_uh_relatorio: {
         Args: { p_id: string; p_feita: boolean }
         Returns: undefined

@@ -112,7 +112,8 @@ const NAV: NavItem[] = [
       (p.startsWith("/admin/") &&
         !p.startsWith("/admin/eventos") &&
         !p.startsWith("/admin/projetos") &&
-        !p.startsWith("/admin/areas")),
+        !p.startsWith("/admin/areas") &&
+        !p.startsWith("/admin/logs")),
     icone: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
         <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M4 12h16M4 17h10" />
@@ -241,6 +242,18 @@ const NAV: NavItem[] = [
           strokeLinejoin="round"
           d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2V16h5v-.2c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3z"
         />
+      </svg>
+    ),
+  },
+  {
+    href: "/admin/logs",
+    rotulo: "Logs de uso",
+    soAdmin: true,
+    match: (p) => p.startsWith("/admin/logs"),
+    icone: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
+        <circle cx="12" cy="12" r="9" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 7v5l3 2" />
       </svg>
     ),
   },

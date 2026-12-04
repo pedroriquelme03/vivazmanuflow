@@ -5,6 +5,7 @@ import { FilaEnvio } from "@/components/FilaEnvio";
 import { NavigationLoader } from "@/components/NavigationLoader";
 import { Observabilidade } from "@/components/Observabilidade";
 import { RegistrarPwa } from "@/components/RegistrarPwa";
+import { RegistroUso } from "@/components/RegistroUso";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -46,6 +47,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
         <RegistrarPwa />
         <Observabilidade />
+        <RegistroUso />
         <Suspense fallback={null}>
           <NavigationLoader />
         </Suspense>
