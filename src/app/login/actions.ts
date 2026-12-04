@@ -39,6 +39,14 @@ export async function login(
     return { error: "Este usuário não tem acesso ativo ao sistema." };
   }
 
+  // Logs de uso (Admin → Logs). Se falhar, o login segue normal.
+  await supabase
+    .rpc("registrar_atividade", { p_tipo: "login", p_acao: "Fez login com e-mail e senha" })
+    .then(
+      () => undefined,
+      () => undefined,
+    );
+
   redirect(
     next && next.startsWith("/") ? next : rotaInicial(perfil.role, perfil.ambientes),
   );
