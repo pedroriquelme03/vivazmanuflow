@@ -29,6 +29,7 @@ import {
   DESTINOS_CHAMADO,
   ICONE_DESTINO,
   ROTULO_DESTINO,
+  ehQuadroChecklist,
   lerDestino,
   paraDestino,
   type DestinoChamado,
@@ -68,7 +69,10 @@ export function EditorPergunta({
   destinoDoSetor = null,
 }: {
   numero: number;
-  /** Checklist de um setor que recebe chamados (Governança/Zeladoria): não abre chamado para ele mesmo. */
+  /**
+   * Checklist da Governança ou da Zeladoria: as duas são a mesma equipe no checklist,
+   * então não abre chamado nem para si nem para a outra.
+   */
   destinoDoSetor?: DestinoChamado | null;
   pergunta: Pergunta;
   /** Checklist do modelo Registro: esconde o que é de avaliação (peso, N/A, chamado, local). */
@@ -295,7 +299,7 @@ export function EditorPergunta({
                 <Chave
                   ligado={p.plano_acao}
                   onChange={(v) => atualizar({ plano_acao: v })}
-                  ajuda="Ao responder Não, quem aplica pode preencher um chamado. Ele é enviado quando o checklist for concluído."
+                  ajuda="Ao responder Não, quem aplica preenche um chamado e pode enviar na hora; se não enviar, ele vai ao concluir o checklist."
                 >
                   “Não” tem plano de ação (chamado)
                 </Chave>
@@ -330,14 +334,14 @@ export function EditorPergunta({
             >
               <fieldset className="mb-4">
                 <legend className="mb-1.5 block text-xs font-medium text-slate-500">Para onde vai o chamado</legend>
-                {destinoDoSetor === destino && (
+                {destinoDoSetor && ehQuadroChecklist(destino) && (
                   <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
-                    Este checklist é da {ROTULO_DESTINO[destinoDoSetor]}: ela não abre chamado para ela mesma. Escolha
-                    outra área ou desligue o plano de ação desta pergunta.
+                    Este checklist é da {ROTULO_DESTINO[destinoDoSetor]}: não abre chamado para a Governança nem para a
+                    Zeladoria (são a mesma equipe no checklist). Escolha Manutenção ou TI, ou desligue o plano de ação.
                   </p>
                 )}
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {DESTINOS_CHAMADO.filter((d) => d !== destinoDoSetor || d === destino).map((d) => (
+                  {DESTINOS_CHAMADO.filter((d) => !destinoDoSetor || !ehQuadroChecklist(d) || d === destino).map((d) => (
                     <button
                       key={d}
                       type="button"
