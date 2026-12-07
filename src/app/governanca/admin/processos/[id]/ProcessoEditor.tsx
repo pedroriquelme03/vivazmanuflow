@@ -35,6 +35,7 @@ import { EscolhaModelo } from "../EscolhaModelo";
 import { OndeSeAplica } from "./OndeSeAplica";
 import { rotuloOndeChecklist, type Lugar } from "@/lib/checklist-lugares";
 import { EditorPergunta, type AlvoCondicional } from "./EditorPergunta";
+import { lerDestino } from "@/lib/ambiente-equipe";
 
 export function ProcessoEditor({
   processo,
@@ -70,6 +71,8 @@ export function ProcessoEditor({
   const perguntas = secoes.flatMap((s) => s.gov_perguntas);
   const propriedadeDoChecklist = setores.find((s) => s.id === processo.setor_id)?.propriedade_id;
   const registro = ehRegistro(processo);
+  // Checklist da Governança/Zeladoria não abre chamado para o próprio setor.
+  const destinoDoSetor = lerDestino(setores.find((s) => s.id === processo.setor_id)?.destino_chamado);
   const listaSecoes = useMemo(() => secoes.map((s) => ({ id: s.id, nome: s.nome })), [secoes]);
   const pessoasDe = useMemo(() => ({ setores, propriedades }), [setores, propriedades]);
   // Nova ordem aparece na hora; quando a página recarrega, vale a do banco.
@@ -298,6 +301,7 @@ export function ProcessoEditor({
                   tiposItem={tiposItem}
                   gruposItem={gruposItem}
                   usaLocal={processo.usa_acomodacao}
+                  destinoDoSetor={destinoDoSetor}
                   onAtualizar={(patch) => atualizarPergunta(p, patch)}
                   onRemover={() => removerPergunta(p)}
                   onRenomearOpcao={(antiga, nova) => renomearOpcao(p, antiga, nova)}

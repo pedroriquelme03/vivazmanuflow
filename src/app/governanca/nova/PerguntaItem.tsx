@@ -107,6 +107,7 @@ export function PerguntaItem({
   local,
   conferencia,
   pessoas = [],
+  onEnviarChamado,
 }: {
   pergunta: Pergunta;
   valor: RespostaLocal;
@@ -119,9 +120,13 @@ export function PerguntaItem({
   local?: string | null;
   /** Pergunta "Pessoa da equipe": os nomes que dá para escolher. */
   pessoas?: string[];
+  /** Botão "Enviar chamado agora": salva e abre o chamado na hora. Devolve o erro, se houver. */
+  onEnviarChamado?: () => Promise<string | null>;
 }) {
   const [anexoErro, setAnexoErro] = useState<string | null>(null);
   const [erroFoto, setErroFoto] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [erroEnvio, setErroEnvio] = useState<string | null>(null);
   // Chamado já aberto: o item fica como Não e o chamado não se edita mais aqui.
   const chamadoEnviado = Boolean(valor.plano?.demandaId);
   const tipo = tipoItem(pergunta.tipo);
@@ -202,6 +207,15 @@ export function PerguntaItem({
     const foto = atuais[i];
     if (foto?.arquivo) URL.revokeObjectURL(foto.url);
     setPlano({ fotos: atuais.filter((_, j) => j !== i) });
+  }
+
+  async function enviarChamado() {
+    if (!onEnviarChamado || enviando) return;
+    setEnviando(true);
+    setErroEnvio(null);
+    const erro = await onEnviarChamado();
+    setEnviando(false);
+    setErroEnvio(erro);
   }
 
   function handleAnexo(e: React.ChangeEvent<HTMLInputElement>) {
@@ -522,7 +536,8 @@ export function PerguntaItem({
 
       {valor.resposta === "nao" && valor.plano && chamadoEnviado && (
         <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-          <p className="text-sm font-semibold text-emerald-800">✓ Chamado enviado {paraDestino(destino)}</p>
+          <p className="text-base font-bold text-emerald-800">✓ Chamado enviado {paraDestino(destino)}</p>
+          <p className="text-xs text-emerald-700">Já chegou no quadro {destino === "manutencao" || destino === "ti" ? "da equipe" : "do setor"}. Não precisa fazer mais nada.</p>
           <p className="mt-1 text-sm text-emerald-900">{valor.plano.o_que_fazer}</p>
           {valor.plano.fotos.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
@@ -555,8 +570,16 @@ export function PerguntaItem({
             </span>
           </div>
           <p className="rounded-lg bg-white/70 px-3 py-2 text-xs text-slate-700 ring-1 ring-red-100">
-            📋 Não precisa enviar agora: este chamado vai {paraDestino(destino)} quando você{" "}
-            <strong>concluir o checklist</strong>.
+            {onEnviarChamado ? (
+              <>
+                📤 Preencha e toque em <strong>Enviar chamado agora</strong>: ele chega {paraDestino(destino)} na hora,
+                sem precisar terminar o checklist. Se não enviar, ele vai sozinho quando você concluir.
+              </>
+            ) : (
+              <>
+                📋 Este chamado vai {paraDestino(destino)} quando você <strong>concluir o checklist</strong>.
+              </>
+            )}
           </p>
 
           <div>
@@ -681,10 +704,30 @@ export function PerguntaItem({
             <p className="border-t border-red-100 pt-3 text-xs font-medium text-red-600">
               Falta no chamado: {[...(valor.plano.o_que_fazer.trim() ? [] : ["o que precisa ser feito"]), ...faltandoPlano].join(", ")}.
             </p>
-          ) : (
+          ) : onEnviarChamado ? null : (
             <p className="border-t border-red-100 pt-3 text-xs font-semibold text-emerald-700">
               ✓ Chamado pronto. Vai {paraDestino(destino)} ao concluir o checklist.
             </p>
+          )}
+
+          {onEnviarChamado && (
+            <div className="border-t border-red-100 pt-3">
+              <button
+                type="button"
+                onClick={enviarChamado}
+                disabled={enviando || faltandoPlano.length > 0 || !valor.plano.o_que_fazer.trim()}
+                className="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {enviando ? "⏳ Enviando chamado…" : `📤 Enviar chamado agora ${paraDestino(destino)}`}
+              </button>
+              {erroEnvio ? (
+                <p className="mt-2 text-xs font-medium text-red-700">⚠️ Não enviou: {erroEnvio}</p>
+              ) : (
+                <p className="mt-2 text-center text-[11px] text-slate-500">
+                  Se preferir, deixe para depois: ele vai sozinho ao concluir o checklist.
+                </p>
+              )}
+            </div>
           )}
         </div>
       )}

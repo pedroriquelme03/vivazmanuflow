@@ -22,6 +22,7 @@ import {
   type Camareira,
   type Prioridade,
   type Processo,
+  type Pergunta,
   type SecaoComPerguntas,
 } from "@/lib/governanca";
 import type { PropriedadeRef, SetorChecklist } from "@/lib/checklist-setores";
@@ -32,7 +33,7 @@ import { compararNumeroUh } from "@/lib/mapa-uhs";
 import { passoAvaliado } from "@/lib/checklist-avaliado";
 import { ehRegistro, pessoasDoSetor } from "@/lib/checklist-modelo";
 import { caminhoLugar, localNoChecklist, rotuloOndeChecklist, type Lugar } from "@/lib/checklist-lugares";
-import { extrasDoBanco, extrasParaGravar, lerCamposPlano } from "@/lib/checklist-plano";
+import { extrasDoBanco, extrasParaGravar, lerCamposPlano, planoFaltando } from "@/lib/checklist-plano";
 import { resumoPorDestino } from "@/lib/checklist-chamado";
 import { idUnico } from "@/lib/id-unico";
 import { ehOpcaoNova, limparOpcao, opcaoExistente } from "@/lib/checklist-opcoes";
@@ -488,18 +489,22 @@ export function NovaInspecao({
   }
 
   const ultimaSecao = !secoes.slice(secaoIndex + 1).some((s) => temItemVisivel(s, escondidos));
-  // Planos de ação preenchidos e ainda não enviados: viram chamado ao concluir o checklist.
-  const destinosParaEnviar = secoes.flatMap((s) =>
-    escondidos.secoes.has(s.id)
-      ? []
-      : s.gov_perguntas
-          .filter((q) => !escondidos.perguntas.has(q.id))
-          .filter((q) => {
-            const r = respostas[q.id];
-            return r?.resposta === "nao" && r.plano && !r.plano.demandaId;
-          })
-          .map((q) => q.chamado_destino ?? "manutencao"),
-  );
+  // Planos de ação do checklist: os já enviados (botão do item) e os que ainda não
+  // foram, que viram chamado ao concluir o checklist.
+  const destinosDosPlanos = (enviados: boolean) =>
+    secoes.flatMap((s) =>
+      escondidos.secoes.has(s.id)
+        ? []
+        : s.gov_perguntas
+            .filter((q) => !escondidos.perguntas.has(q.id))
+            .filter((q) => {
+              const r = respostas[q.id];
+              return r?.resposta === "nao" && r.plano && Boolean(r.plano.demandaId) === enviados;
+            })
+            .map((q) => q.chamado_destino ?? "manutencao"),
+    );
+  const destinosParaEnviar = destinosDosPlanos(false);
+  const destinosEnviados = destinosDosPlanos(true);
   const temAnterior = secoes.slice(0, secaoIndex).some((s) => temItemVisivel(s, escondidos));
 
   function voltar() {
@@ -613,6 +618,47 @@ export function NovaInspecao({
   }
 
   /** Grava as respostas e os planos de ação da seção, trocando o que já estava salvo dela. */
+  /**
+   * Botão "Enviar chamado agora" do item: salva a seção e abre o chamado na hora, para
+   * a área da pergunta, sem esperar concluir o checklist. Devolve o erro (ou null).
+   */
+  async function enviarChamado(secao: SecaoComPerguntas, q: Pergunta): Promise<string | null> {
+    const plano = respostas[q.id]?.plano;
+    if (!plano) return "Preencha o chamado.";
+    if (!plano.o_que_fazer.trim()) return "Diga o que precisa ser feito.";
+    const falta = planoFaltando(lerCamposPlano(q.plano_campos), plano.extras);
+    if (falta.length) return `Falta no chamado: ${falta.join(", ")}.`;
+    if (!(await salvarSecao(secao))) return "Não foi possível salvar. Verifique a conexão e tente de novo.";
+    try {
+      const id = await garantirInspecao();
+      const { data: resposta, error: eBusca } = await supabase
+        .from("gov_respostas")
+        .select("gov_planos_acao(id)")
+        .eq("inspecao_id", id)
+        .eq("pergunta_id", q.id)
+        .maybeSingle();
+      if (eBusca) throw eBusca;
+      const planoId = resposta?.gov_planos_acao?.[0]?.id;
+      if (!planoId) return "O chamado não foi salvo. Tente de novo.";
+      const { data, error } = await supabase.rpc("gov_enviar_chamado", { p_plano_id: planoId });
+      if (error) return error.message;
+      const aberto = data as { demanda_id?: string; token?: string | null } | null;
+      if (!aberto?.demanda_id) return "O chamado não abriu. Tente de novo.";
+      setRespostas((prev) => {
+        const atual = prev[q.id];
+        if (!atual?.plano) return prev;
+        return {
+          ...prev,
+          [q.id]: { ...atual, plano: { ...atual.plano, demandaId: aberto.demanda_id!, token: aberto.token ?? null } },
+        };
+      });
+      return null;
+    } catch (err) {
+      console.warn("Enviar chamado:", err);
+      return "Não foi possível enviar. Verifique a conexão e tente de novo.";
+    }
+  }
+
   async function salvarSecao(secao: SecaoComPerguntas) {
     setErro(null);
     setSalvandoSecao(true);
@@ -1120,6 +1166,7 @@ export function NovaInspecao({
                     local={rotuloLocal(acomodacao)}
                     conferencia={conferenciaDe(q)}
                     pessoas={tipoItem(q.tipo) === "pessoa" ? pessoasDa(q) : undefined}
+                    onEnviarChamado={registro ? undefined : () => enviarChamado(secaoAtual, q)}
                   />
                 ))}
               </div>
@@ -1127,11 +1174,17 @@ export function NovaInspecao({
           </div>
 
           <div className="sticky bottom-0 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
+            {!registro && destinosEnviados.length > 0 && (
+              <p className="mb-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900 ring-1 ring-emerald-200">
+                ✓ {destinosEnviados.length === 1 ? "1 chamado já enviado" : `${destinosEnviados.length} chamados já enviados`}:{" "}
+                <strong>{resumoPorDestino(destinosEnviados)}</strong>.
+              </p>
+            )}
             {!registro && destinosParaEnviar.length > 0 && (
               <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
-                📋 {destinosParaEnviar.length === 1 ? "1 chamado preenchido" : `${destinosParaEnviar.length} chamados preenchidos`}.{" "}
-                {ultimaSecao ? "Ao finalizar o checklist, vão" : "Vão quando você finalizar o checklist"}:{" "}
-                <strong>{resumoPorDestino(destinosParaEnviar)}</strong>.
+                📋 {destinosParaEnviar.length === 1 ? "1 chamado preenchido e ainda não enviado" : `${destinosParaEnviar.length} chamados preenchidos e ainda não enviados`}{" "}
+                (<strong>{resumoPorDestino(destinosParaEnviar)}</strong>). Envie agora no botão de cada um, ou eles vão sozinhos
+                ao finalizar o checklist.
               </p>
             )}
             <div className="flex items-center gap-3">

@@ -65,8 +65,11 @@ export function EditorPergunta({
   onRemoverOpcao,
   onAdicionarCondicional,
   onRemoverCondicional,
+  destinoDoSetor = null,
 }: {
   numero: number;
+  /** Checklist de um setor que recebe chamados (Governança/Zeladoria): não abre chamado para ele mesmo. */
+  destinoDoSetor?: DestinoChamado | null;
   pergunta: Pergunta;
   /** Checklist do modelo Registro: esconde o que é de avaliação (peso, N/A, chamado, local). */
   registro?: boolean;
@@ -327,8 +330,14 @@ export function EditorPergunta({
             >
               <fieldset className="mb-4">
                 <legend className="mb-1.5 block text-xs font-medium text-slate-500">Para onde vai o chamado</legend>
+                {destinoDoSetor === destino && (
+                  <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+                    Este checklist é da {ROTULO_DESTINO[destinoDoSetor]}: ela não abre chamado para ela mesma. Escolha
+                    outra área ou desligue o plano de ação desta pergunta.
+                  </p>
+                )}
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {DESTINOS_CHAMADO.map((d) => (
+                  {DESTINOS_CHAMADO.filter((d) => d !== destinoDoSetor || d === destino).map((d) => (
                     <button
                       key={d}
                       type="button"

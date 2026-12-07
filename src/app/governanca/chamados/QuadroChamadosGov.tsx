@@ -61,6 +61,8 @@ export function QuadroChamadosGov({
   const [busca, setBusca] = useState("");
   const [agora, setAgora] = useState<number | null>(null);
   const [abertoId, setAbertoId] = useState<string | null>(null);
+  // No celular mostra uma coluna por vez (abas); no computador, as quatro lado a lado.
+  const [colunaCelular, setColunaCelular] = useState<ColunaChamadoGov>("abertos");
   const espera = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tema = TEMA[destino] ?? TEMA_PADRAO;
 
@@ -170,9 +172,36 @@ export function QuadroChamadosGov({
         aria-label="Buscar chamados"
       />
 
+      <nav className="mb-3 grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-1 md:hidden" aria-label="Colunas do quadro">
+        {COLUNAS_CHAMADO_GOV.map((col) => {
+          const ativa = col.id === colunaCelular;
+          return (
+            <button
+              key={col.id}
+              type="button"
+              onClick={() => setColunaCelular(col.id)}
+              aria-pressed={ativa}
+              className={`rounded-lg px-1 py-2 text-[11px] font-semibold leading-tight transition ${
+                ativa ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"
+              }`}
+            >
+              <span className="block">{col.titulo}</span>
+              <span className={`mt-0.5 inline-flex min-w-5 justify-center rounded-full px-1.5 text-[11px] text-white ${COR_COLUNA[col.id]}`}>
+                {porColuna[col.id].length}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {COLUNAS_CHAMADO_GOV.map((col) => (
-          <section key={col.id} className={`rounded-2xl border border-slate-200 border-t-4 bg-slate-50 p-3 ${tema.faixa}`}>
+          <section
+            key={col.id}
+            className={`rounded-2xl border border-slate-200 border-t-4 bg-slate-50 p-3 ${tema.faixa} ${
+              col.id === colunaCelular ? "" : "hidden md:block"
+            }`}
+          >
             <header className="mb-3 flex items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-sm font-bold text-slate-800">
                 <span className={`h-2 w-2 rounded-full ${COR_COLUNA[col.id]}`} aria-hidden />

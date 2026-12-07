@@ -6,21 +6,25 @@ import {
   type DestinoChamado,
 } from "@/lib/ambiente-equipe";
 
-const BOTAO: Record<DestinoChamado, { rotulo: string; classe: string }> = {
+const BOTAO: Record<DestinoChamado, { rotulo: string; exemplo: string; classe: string }> = {
   ti: {
     rotulo: "Abrir chamado de TI",
+    exemplo: "Computador, sistema, Wi-Fi, impressora, TV sem sinal",
     classe: "bg-[#1E293B] shadow-slate-900/20 hover:bg-[#0f172a]",
   },
   manutencao: {
     rotulo: "Abrir chamado de Manutenção",
+    exemplo: "Conserto: lâmpada, cortina solta, vazamento, ar, fechadura",
     classe: "bg-[#0891b2] shadow-cyan-600/25 hover:bg-[#0e7490]",
   },
   governanca: {
     rotulo: "Abrir chamado de Governança",
+    exemplo: "Arrumação e limpeza das UHs, enxoval, amenities",
     classe: "bg-[#b05a7e] shadow-[#b05a7e]/25 hover:bg-[#974568]",
   },
   zeladoria: {
     rotulo: "Abrir chamado de Zeladoria",
+    exemplo: "Limpeza das áreas comuns, corredores, lixo",
     classe: "bg-[#b05a7e] shadow-[#b05a7e]/25 hover:bg-[#974568]",
   },
 };
@@ -56,9 +60,9 @@ export function EscolherArea({
     <div className={`flex flex-col items-center justify-center text-center ${className}`}>
       <h1 className="text-xl font-bold">Olá, {nome}</h1>
       <p className="mt-0.5 text-sm text-slate-500">Abra um chamado de {listaDeAreas(ordem)}.</p>
-      <div className="mt-6 grid w-full max-w-xs gap-3">
+      <div className="mt-6 grid w-full max-w-sm gap-3">
         {ordem.map((ambiente) => {
-          const { rotulo, classe } = BOTAO[ambiente];
+          const { rotulo, exemplo, classe } = BOTAO[ambiente];
           return (
             <Link
               key={ambiente}
@@ -69,6 +73,7 @@ export function EscolherArea({
                 {ICONE_DESTINO[ambiente]}
               </span>
               {rotulo}
+              <span className="mt-0.5 block text-xs font-normal text-white/85">{exemplo}</span>
             </Link>
           );
         })}
