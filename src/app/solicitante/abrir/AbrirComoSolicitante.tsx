@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { FormAbrir } from "@/app/abrir/FormAbrir";
-import type { AmbienteEquipe } from "@/lib/ambiente-equipe";
+import type { DestinoChamado } from "@/lib/ambiente-equipe";
 
 export function AbrirComoSolicitante({
   ambiente,
@@ -13,7 +13,7 @@ export function AbrirComoSolicitante({
   sistemas = [],
   destino = "/solicitante?aba=chamados",
 }: {
-  ambiente: AmbienteEquipe;
+  ambiente: DestinoChamado;
   propriedades: { id: string; nome: string }[];
   solicitantes: { id: string; nome: string; propriedade_id: string }[];
   nomeSolicitantePadrao: string;

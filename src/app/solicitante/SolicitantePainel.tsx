@@ -7,7 +7,12 @@ import type { Perfil } from "@/lib/auth";
 import { AvisoPush } from "@/components/AvisoPush";
 import { ChamadosNaFila } from "@/components/FilaEnvio";
 import { EscolherArea } from "@/components/EscolherArea";
-import { listaAmbientes, type AmbienteEquipe } from "@/lib/ambiente-equipe";
+import {
+  DESTINOS_CHAMADO,
+  ROTULO_DESTINO,
+  listaAmbientes,
+  type DestinoChamado,
+} from "@/lib/ambiente-equipe";
 import {
   STATUS_BADGE,
   STATUS_LABEL,
@@ -24,7 +29,7 @@ export type ChamadoSolicitante = {
   status: Enums<"demanda_status">;
   prioridade: Enums<"demanda_prioridade">;
   criado_em: string;
-  ambiente: AmbienteEquipe | null;
+  ambiente: DestinoChamado | "checklist" | null;
   sublocal: string | null;
   sistema?: { nome: string } | null;
   token_acompanhamento: string;
@@ -34,7 +39,7 @@ export type ChamadoSolicitante = {
 
 export function chamadosDoAmbiente(
   lista: ChamadoSolicitante[],
-  ambiente: AmbienteEquipe,
+  ambiente: DestinoChamado,
 ) {
   return lista.filter((c) => (c.ambiente ?? "manutencao") === ambiente);
 }
@@ -45,7 +50,7 @@ export function chamadoEncerrado(status: ChamadoSolicitante["status"]) {
 
 export function chamadosVisiveis(
   lista: ChamadoSolicitante[],
-  ambiente: AmbienteEquipe,
+  ambiente: DestinoChamado,
   historico: boolean,
 ) {
   return chamadosDoAmbiente(lista, ambiente).filter((c) =>
@@ -69,6 +74,8 @@ export function SolicitantePainel({
 }) {
   const aba = lerAba(abaInicial);
   const permitidos = listaAmbientes(perfil.ambientes);
+  // Governança e Zeladoria: qualquer solicitante abre chamado para elas.
+  const areasAbrir: DestinoChamado[] = [...permitidos, "governanca", "zeladoria"];
   const primeiroNome = perfil.nome.split(" ")[0];
   const abertos = useMemo(
     () =>
@@ -85,7 +92,7 @@ export function SolicitantePainel({
         {aba === "abrir" && (
           <EscolherArea
             nome={primeiroNome}
-            ambientes={permitidos}
+            ambientes={areasAbrir}
             rota="/solicitante/abrir"
             className="min-h-[calc(100dvh-8.5rem)]"
           />
@@ -104,58 +111,61 @@ export function SolicitantePainel({
   );
 }
 
-/** Lista "Meus chamados" com filtro TI/Manutenção e aberto/histórico. */
+/**
+ * Lista "Meus chamados" com filtro por área e aberto/histórico. Aparecem as áreas
+ * de `ambientes` e as outras em que a pessoa tem chamado (ex.: Zeladoria).
+ */
 export function AbaChamados({
   chamados,
   ambientes,
   filtroInicial,
 }: {
   chamados: ChamadoSolicitante[];
-  ambientes: readonly AmbienteEquipe[];
-  filtroInicial: AmbienteEquipe;
+  ambientes: readonly DestinoChamado[];
+  filtroInicial: DestinoChamado;
 }) {
-  const [filtro, onFiltro] = useState<AmbienteEquipe>(filtroInicial);
+  const [filtro, onFiltro] = useState<DestinoChamado>(filtroInicial);
   const [historico, onHistorico] = useState(false);
   const lista = useMemo(
     () => chamadosVisiveis(chamados, filtro, historico),
     [chamados, filtro, historico],
   );
-  const nomeAmbiente = filtro === "ti" ? "TI" : "Manutenção";
-  const dois = ambientes.includes("ti") && ambientes.includes("manutencao");
+  const nomeAmbiente = ROTULO_DESTINO[filtro];
+  const abas = DESTINOS_CHAMADO.filter(
+    (d) =>
+      d === filtro ||
+      ambientes.includes(d) ||
+      chamados.some((c) => (c.ambiente ?? "manutencao") === d),
+  );
+  const varias = abas.length > 1;
   return (
     <>
       <h1 className="text-xl font-bold">Meus chamados</h1>
       <p className="mt-0.5 text-sm text-slate-500">
-        {dois
-          ? "TI e Manutenção ficam em listas separadas."
+        {varias
+          ? "Cada área fica numa lista separada."
           : `Seus chamados de ${nomeAmbiente}.`}
       </p>
 
-      {dois && (
-      <div className="mt-4 grid grid-cols-2 rounded-full bg-slate-100 p-1 text-sm font-semibold">
-        <button
-          type="button"
-          onClick={() => onFiltro("ti")}
-          className={`rounded-full px-3 py-2 ${
-            filtro === "ti"
-              ? "bg-[#1E293B] text-white shadow"
-              : "cursor-pointer text-slate-500"
+      {varias && (
+        <div
+          className={`mt-4 grid gap-1 rounded-3xl bg-slate-100 p-1 text-sm font-semibold ${
+            abas.length === 2 ? "grid-cols-2" : abas.length === 3 ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4"
           }`}
         >
-          TI
-        </button>
-        <button
-          type="button"
-          onClick={() => onFiltro("manutencao")}
-          className={`rounded-full px-3 py-2 ${
-            filtro === "manutencao"
-              ? "bg-brand-600 text-white shadow"
-              : "cursor-pointer text-slate-500"
-          }`}
-        >
-          Manutenção
-        </button>
-      </div>
+          {abas.map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => onFiltro(d)}
+              className={`rounded-full px-3 py-2 ${
+                filtro === d ? `${COR_ABA[d]} text-white shadow` : "cursor-pointer text-slate-500"
+              }`}
+            >
+              {ROTULO_DESTINO[d]}
+            </button>
+          ))}
+        </div>
       )}
 
       <div className="mt-3 grid grid-cols-2 rounded-full bg-slate-100 p-1 text-sm font-semibold">
@@ -229,6 +239,13 @@ export function AbaChamados({
     </>
   );
 }
+
+const COR_ABA: Record<DestinoChamado, string> = {
+  ti: "bg-[#1E293B]",
+  manutencao: "bg-brand-600",
+  governanca: "bg-[#b05a7e]",
+  zeladoria: "bg-[#b05a7e]",
+};
 
 function AbaPerfil({ perfil }: { perfil: Perfil }) {
   const iniciais = perfil.nome

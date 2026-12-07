@@ -1,16 +1,25 @@
+import {
+  DESTINOS_CHAMADO,
+  ROTULO_DESTINO,
+  lerDestino,
+  paraDestino,
+  type DestinoChamado,
+} from "./ambiente-equipe";
+
 /**
- * Situação do chamado de manutenção aberto pelo checklist, do jeito que a
- * Governança precisa ver: ainda não enviado, aberto, em andamento ou concluído.
+ * Situação do chamado aberto pelo checklist (Manutenção, TI, Governança ou Zeladoria),
+ * do jeito que quem aplica precisa ver: ainda não enviado, aberto, em andamento ou concluído.
  */
 
 export type SituacaoChamado = "nao_enviado" | "aberto" | "andamento" | "concluido" | "cancelado";
 
+/** Situação sem dizer o setor (quando há chamados de setores diferentes juntos). */
 export const ROTULO_SITUACAO: Record<SituacaoChamado, string> = {
   nao_enviado: "Ainda não enviado",
-  aberto: "Aberto na manutenção",
-  andamento: "Manutenção trabalhando",
-  concluido: "Concluído pela manutenção",
-  cancelado: "Cancelado pela manutenção",
+  aberto: "Aberto",
+  andamento: "Em andamento",
+  concluido: "Concluído",
+  cancelado: "Cancelado",
 };
 
 /** Fundo e texto do selo de cada situação (aberto chama atenção; concluído é verde). */
@@ -40,10 +49,44 @@ export function situacaoChamado(
   return resolvidoNoChecklist ? "concluido" : "nao_enviado";
 }
 
-/** Ainda depende da manutenção (conta como chamado em aberto nos relatórios). */
+/** Ainda depende do setor que recebeu (conta como chamado em aberto nos relatórios). */
 export function chamadoPendente(s: SituacaoChamado) {
   return s === "aberto" || s === "andamento";
 }
 
 /** Fotos do chamado: até este tanto por item. */
 export const MAX_FOTOS_CHAMADO = 5;
+
+/** Situação com o setor que recebeu: "Aberto na Governança", "Zeladoria trabalhando"... */
+export function rotuloSituacao(s: SituacaoChamado, destino?: string | null): string {
+  const setor = ROTULO_DESTINO[lerDestino(destino) ?? "manutencao"];
+  switch (s) {
+    case "nao_enviado":
+      return "Ainda não enviado";
+    case "aberto":
+      return `Aberto na ${setor}`;
+    case "andamento":
+      return `${setor} trabalhando`;
+    case "concluido":
+      return `Concluído pela ${setor}`;
+    case "cancelado":
+      return `Cancelado pela ${setor}`;
+  }
+}
+
+/**
+ * Quantos chamados vão para cada setor, em texto: "2 para a Manutenção e 1 para a
+ * Governança". Vazio quando não há nenhum.
+ */
+export function resumoPorDestino(destinos: readonly (string | null | undefined)[]): string {
+  const contagem = new Map<DestinoChamado, number>();
+  for (const d of destinos) {
+    const destino = lerDestino(d) ?? "manutencao";
+    contagem.set(destino, (contagem.get(destino) ?? 0) + 1);
+  }
+  const partes = DESTINOS_CHAMADO.filter((d) => contagem.has(d)).map(
+    (d) => `${contagem.get(d)} ${paraDestino(d)}`,
+  );
+  if (partes.length <= 1) return partes[0] ?? "";
+  return `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`;
+}

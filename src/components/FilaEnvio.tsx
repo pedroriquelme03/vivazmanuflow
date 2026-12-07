@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { DestinoChamado } from "@/lib/ambiente-equipe";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { formatarData } from "@/lib/demanda-ui";
@@ -227,7 +228,7 @@ export function FilaEnvio() {
 }
 
 /** Cards "Aguardando conexão" no topo de Meus chamados. */
-export function ChamadosNaFila({ ambiente }: { ambiente: "manutencao" | "ti" }) {
+export function ChamadosNaFila({ ambiente }: { ambiente: DestinoChamado }) {
   const [supabase] = useState(createClient);
   const { itens, enviando } = useFila(supabase);
   const daLista = itens.filter((item) => item.ambiente === ambiente);

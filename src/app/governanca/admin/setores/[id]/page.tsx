@@ -29,10 +29,11 @@ export default async function SetorPage({ params }: { params: Promise<{ id: stri
     ]);
 
   const setor = setores.find((s) => s.id === id);
-  // O admin já vê todos os setores; o acesso por setor é para líder e aplicador.
+  // O admin já vê todos os setores, mas também entra na lista: marcado num setor
+  // que recebe chamados, recebe o aviso dele (e a cor do setor no menu).
   const equipe = (usuarios ?? []).flatMap((u) => {
     const p = papelGovernanca(u.role, u.governanca_papel, u.ambientes);
-    return p && p !== "admin" ? [{ id: u.id, nome: u.nome, papel: PAPEL_GOV_LABEL[p] }] : [];
+    return p ? [{ id: u.id, nome: u.nome, papel: PAPEL_GOV_LABEL[p] }] : [];
   });
 
   return (

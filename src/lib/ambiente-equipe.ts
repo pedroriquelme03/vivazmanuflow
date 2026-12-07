@@ -14,6 +14,56 @@ export function lerAmbiente(valor: string | null | undefined): AmbienteEquipe | 
   return valor === "manutencao" || valor === "ti" ? valor : null;
 }
 
+/**
+ * Para onde um chamado pode ir. Governança e Zeladoria não são painéis de
+ * /lider e /colaborador: o quadro delas fica no Checklist (/governanca/chamados).
+ */
+export type DestinoChamado = AmbienteEquipe | "governanca" | "zeladoria";
+
+/** Ordem dos botões de "para onde vai o chamado". */
+export const DESTINOS_CHAMADO: readonly DestinoChamado[] = [
+  "ti",
+  "manutencao",
+  "governanca",
+  "zeladoria",
+];
+
+export const ROTULO_DESTINO: Record<DestinoChamado, string> = {
+  manutencao: "Manutenção",
+  ti: "TI",
+  governanca: "Governança",
+  zeladoria: "Zeladoria",
+};
+
+/** "para a Manutenção", "para a TI"... */
+export function paraDestino(destino: DestinoChamado) {
+  return `para a ${ROTULO_DESTINO[destino]}`;
+}
+
+export const ICONE_DESTINO: Record<DestinoChamado, string> = {
+  manutencao: "🔧",
+  ti: "💻",
+  governanca: "🛏️",
+  zeladoria: "🧹",
+};
+
+/** Lê um destino de chamado de um texto qualquer (URL, banco). */
+export function lerDestino(valor: string | null | undefined): DestinoChamado | null {
+  return valor === "manutencao" ||
+    valor === "ti" ||
+    valor === "governanca" ||
+    valor === "zeladoria"
+    ? valor
+    : null;
+}
+
+/** Governança e Zeladoria: quadro dentro do Checklist. */
+export function ehQuadroChecklist(
+  destino: string | null | undefined,
+): destino is "governanca" | "zeladoria" {
+  return destino === "governanca" || destino === "zeladoria";
+}
+
 export const ROTULO_PAINEL: Record<PainelEquipe, string> = {
   manutencao: "Manutenção",
   ti: "TI",

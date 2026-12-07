@@ -95,6 +95,16 @@ const ICONE_CHECKLIST: Record<string, React.ReactNode> = {
       <rect x="17" y="4" width="4" height="7" rx="1.5" />
     </svg>
   ),
+  "/governanca/chamados": (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V8z"
+      />
+      <path strokeLinecap="round" strokeDasharray="2 2" d="M14 6v12" />
+    </svg>
+  ),
   "/governanca/admin/relatorios": (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
       <path strokeLinecap="round" strokeLinejoin="round" d="M4 19V9M10 19V5M16 19v-7M22 19H2" />

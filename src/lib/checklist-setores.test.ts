@@ -18,7 +18,14 @@ const aqua = { id: "p-aqua", nome: "Aquamania", ativo: true };
 const propriedades = [vivaz, aqua];
 
 function setor(id: string, nome: string, propriedade_id: string): SetorChecklist {
-  return { id, nome, propriedade_id, ativo: true, criado_em: "2026-11-12T00:00:00Z" };
+  return {
+    id,
+    nome,
+    propriedade_id,
+    ativo: true,
+    criado_em: "2026-11-12T00:00:00Z",
+    destino_chamado: null,
+  };
 }
 
 const governanca = setor("s-gov", "Governança", vivaz.id);

@@ -169,6 +169,10 @@ export type Database = {
           sentry_quadro: string | null
           sentry_url: string | null
           sentry_posthog_url: string | null
+          gov_setor_destino_id: string | null
+          responsavel_equipe_id: string | null
+          gov_inspecao_id: string | null
+          gov_plano_id: string | null
         }
         Insert: {
           atribuido_em?: string | null
@@ -208,6 +212,10 @@ export type Database = {
           sentry_quadro?: string | null
           sentry_url?: string | null
           sentry_posthog_url?: string | null
+          gov_setor_destino_id?: string | null
+          responsavel_equipe_id?: string | null
+          gov_inspecao_id?: string | null
+          gov_plano_id?: string | null
         }
         Update: {
           atribuido_em?: string | null
@@ -247,6 +255,10 @@ export type Database = {
           sentry_quadro?: string | null
           sentry_url?: string | null
           sentry_posthog_url?: string | null
+          gov_setor_destino_id?: string | null
+          responsavel_equipe_id?: string | null
+          gov_inspecao_id?: string | null
+          gov_plano_id?: string | null
         }
         Relationships: [
           {
@@ -1495,6 +1507,7 @@ export type Database = {
           nome: string
           ativo: boolean
           criado_em: string
+          destino_chamado: Database["public"]["Enums"]["ambiente_equipe"] | null
         }
         Insert: {
           id?: string
@@ -1502,6 +1515,7 @@ export type Database = {
           nome: string
           ativo?: boolean
           criado_em?: string
+          destino_chamado?: Database["public"]["Enums"]["ambiente_equipe"] | null
         }
         Update: {
           id?: string
@@ -1509,6 +1523,7 @@ export type Database = {
           nome?: string
           ativo?: boolean
           criado_em?: string
+          destino_chamado?: Database["public"]["Enums"]["ambiente_equipe"] | null
         }
         Relationships: [
           {
@@ -1756,6 +1771,7 @@ export type Database = {
           permite_comentario: boolean
           permite_foto: boolean
           plano_campos: Json
+          chamado_destino: Database["public"]["Enums"]["ambiente_equipe"]
           pessoas_setor_id: string | null
           aceita_nova_opcao: boolean
           tipo_item_id: string | null
@@ -1779,6 +1795,7 @@ export type Database = {
           permite_comentario?: boolean
           permite_foto?: boolean
           plano_campos?: Json
+          chamado_destino?: Database["public"]["Enums"]["ambiente_equipe"]
           pessoas_setor_id?: string | null
           aceita_nova_opcao?: boolean
           tipo_item_id?: string | null
@@ -1802,6 +1819,7 @@ export type Database = {
           permite_comentario?: boolean
           permite_foto?: boolean
           plano_campos?: Json
+          chamado_destino?: Database["public"]["Enums"]["ambiente_equipe"]
           pessoas_setor_id?: string | null
           aceita_nova_opcao?: boolean
           tipo_item_id?: string | null
@@ -1998,6 +2016,7 @@ export type Database = {
           demanda_id: string | null
           chamado_token: string | null
           fotos: string[]
+          destino: Database["public"]["Enums"]["ambiente_equipe"] | null
         }
         Insert: {
           prazo?: string | null
@@ -2018,6 +2037,7 @@ export type Database = {
           demanda_id?: string | null
           chamado_token?: string | null
           fotos?: string[]
+          destino?: Database["public"]["Enums"]["ambiente_equipe"] | null
         }
         Update: {
           prazo?: string | null
@@ -2038,6 +2058,7 @@ export type Database = {
           demanda_id?: string | null
           chamado_token?: string | null
           fotos?: string[]
+          destino?: Database["public"]["Enums"]["ambiente_equipe"] | null
         }
         Relationships: [
           {
@@ -2096,6 +2117,7 @@ export type Database = {
           p_prioridade?: Database["public"]["Enums"]["demanda_prioridade"]
           p_solicitante_id: string
           p_titulo: string
+          p_ambiente?: Database["public"]["Enums"]["ambiente_equipe"]
         }
         Returns: {
           demanda_id: string
@@ -2273,7 +2295,62 @@ export type Database = {
       }
       gov_situacao_chamados: {
         Args: { p_plano_ids: string[] }
-        Returns: { plano_id: string; status: string; concluido_em: string | null; motivo: string | null }[]
+        Returns: { plano_id: string; status: string; concluido_em: string | null; motivo: string | null; destino: string | null }[]
+      }
+      gov_quadros_chamado: {
+        Args: Record<PropertyKey, never>
+        Returns: { setor_id: string; nome: string; destino: string; propriedade_id: string }[]
+      }
+      gov_chamados_quadro: {
+        Args: { p_setor_id: string }
+        Returns: {
+          id: string
+          titulo: string
+          descricao: string | null
+          prioridade: string
+          status: string
+          criado_em: string
+          atribuido_em: string | null
+          iniciado_em: string | null
+          concluido_em: string | null
+          prazo_confirmado: string | null
+          sublocal: string | null
+          motivo: string | null
+          token: string
+          solicitante: string | null
+          responsavel_equipe_id: string | null
+          responsavel: string | null
+          gov_inspecao_id: string | null
+          checklist: string | null
+          anexos: number
+        }[]
+      }
+      gov_chamado_detalhe: {
+        Args: { p_demanda_id: string }
+        Returns: Json
+      }
+      gov_atribuir_chamado: {
+        Args: { p_demanda_id: string; p_equipe_id: string | null; p_prazo?: string | null }
+        Returns: undefined
+      }
+      gov_mudar_status_chamado: {
+        Args: {
+          p_demanda_id: string
+          p_status: Database["public"]["Enums"]["demanda_status"]
+          p_observacao?: string | null
+        }
+        Returns: undefined
+      }
+      chamado_origem_checklist: {
+        Args: { p_demanda_ids: string[] }
+        Returns: {
+          demanda_id: string
+          inspecao_id: string
+          checklist: string
+          local: string | null
+          aplicado_em: string
+          pode_abrir: boolean
+        }[]
       }
       gov_meu_colaborador_no_checklist: {
         Args: { p_processo_id: string }
@@ -2376,7 +2453,7 @@ export type Database = {
         | "concluida"
         | "cancelada"
       user_role: "admin" | "lider" | "colaborador" | "solicitante"
-      ambiente_equipe: "manutencao" | "ti" | "checklist"
+      ambiente_equipe: "manutencao" | "ti" | "checklist" | "governanca" | "zeladoria"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -2516,7 +2593,7 @@ export const Constants = {
         "cancelada",
       ],
       user_role: ["admin", "lider", "colaborador", "solicitante"],
-      ambiente_equipe: ["manutencao", "ti", "checklist"],
+      ambiente_equipe: ["manutencao", "ti", "checklist", "governanca", "zeladoria"],
     },
   },
 } as const

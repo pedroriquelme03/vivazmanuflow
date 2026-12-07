@@ -107,3 +107,25 @@ describe("ambientesDoPapel", () => {
     expect(ambientesDoPapel("colaborador", ["ti"])).toEqual(["ti"]);
   });
 });
+
+describe("destinos de chamado", () => {
+  it("lê os quatro destinos e recusa o resto", async () => {
+    const { lerDestino } = await import("@/lib/ambiente-equipe");
+    expect(lerDestino("governanca")).toBe("governanca");
+    expect(lerDestino("zeladoria")).toBe("zeladoria");
+    expect(lerDestino("ti")).toBe("ti");
+    expect(lerDestino("checklist")).toBeNull();
+    expect(lerDestino(undefined)).toBeNull();
+  });
+
+  it("Governança e Zeladoria têm quadro no Checklist", async () => {
+    const { ehQuadroChecklist, paraDestino } = await import("@/lib/ambiente-equipe");
+    expect(ehQuadroChecklist("zeladoria")).toBe(true);
+    expect(ehQuadroChecklist("manutencao")).toBe(false);
+    expect(paraDestino("governanca")).toBe("para a Governança");
+  });
+
+  it("os painéis de /lider continuam só Manutenção e TI", () => {
+    expect(listaAmbientes(["governanca", "zeladoria"] as string[])).toEqual(["manutencao"]);
+  });
+});

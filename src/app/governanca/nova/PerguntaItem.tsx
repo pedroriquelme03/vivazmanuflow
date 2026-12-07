@@ -16,6 +16,15 @@ import { inputCls, labelCls } from "../ui";
 import { Inicial } from "./PassoDados";
 import { filtrarOpcoes, limparOpcao, opcaoExistente } from "@/lib/checklist-opcoes";
 import { MAX_FOTOS_CHAMADO } from "@/lib/checklist-chamado";
+import { ICONE_DESTINO, ROTULO_DESTINO, lerDestino, paraDestino, type DestinoChamado } from "@/lib/ambiente-equipe";
+
+/** Exemplo do "O que precisa ser feito?" conforme a área que recebe. */
+const EXEMPLO_PEDIDO: Record<DestinoChamado, string> = {
+  manutencao: "Ex.: Pintar a parede, esconder os cabos da TV",
+  ti: "Ex.: TV sem sinal, Wi-Fi não conecta",
+  governanca: "Ex.: Trocar o edredom, repor amenities",
+  zeladoria: "Ex.: Limpar o corredor, recolher o lixo",
+};
 
 export type PlanoLocal = {
   prioridade: Prioridade;
@@ -28,7 +37,7 @@ export type PlanoLocal = {
   extras: ExtrasPlano;
   /** Fotos do problema que vão no chamado (arquivo novo ou já salvo no Storage). */
   fotos: FotoChamado[];
-  /** Chamado já aberto na Manutenção (pelo botão Enviar ou ao finalizar). */
+  /** Chamado já aberto (ao concluir o checklist; antes havia o botão Enviar). */
   demandaId: string | null;
   token: string | null;
 };
@@ -68,7 +77,8 @@ export function respostaVazia(): RespostaLocal {
 export type ConferenciaItem = { tipo: string; previsto: string | null };
 
 /**
- * Chamado para manutenção, como na tela Abrir chamado: o local já vem da UH
+ * Chamado do plano de ação (para Manutenção, TI, Governança ou Zeladoria, conforme a
+ * pergunta), como na tela Abrir chamado: o local já vem da UH
  * (dá para detalhar) e quem pede é sempre quem está aplicando.
  */
 function planoVazio(quemPediu: string, local: string): PlanoLocal {
@@ -97,7 +107,6 @@ export function PerguntaItem({
   local,
   conferencia,
   pessoas = [],
-  onEnviarChamado,
 }: {
   pergunta: Pergunta;
   valor: RespostaLocal;
@@ -110,15 +119,14 @@ export function PerguntaItem({
   local?: string | null;
   /** Pergunta "Pessoa da equipe": os nomes que dá para escolher. */
   pessoas?: string[];
-  /** Botão Enviar chamado: salva e abre o chamado na hora. Devolve o erro, se houver. */
-  onEnviarChamado?: () => Promise<string | null>;
 }) {
   const [anexoErro, setAnexoErro] = useState<string | null>(null);
-  const [enviando, setEnviando] = useState(false);
-  const [erroEnvio, setErroEnvio] = useState<string | null>(null);
+  const [erroFoto, setErroFoto] = useState<string | null>(null);
   // Chamado já aberto: o item fica como Não e o chamado não se edita mais aqui.
   const chamadoEnviado = Boolean(valor.plano?.demandaId);
   const tipo = tipoItem(pergunta.tipo);
+  // Para onde vai o chamado do plano de ação (configurado na pergunta).
+  const destino = lerDestino(pergunta.chamado_destino) ?? "manutencao";
   const na = valor.resposta === "na";
   // Lista aberta: busca enquanto digita e aceita opção nova.
   const listaAberta = tipo === "selecao_unica" && Boolean(pergunta.aceita_nova_opcao);
@@ -143,7 +151,7 @@ export function PerguntaItem({
     onChange({ ...valor, resposta: r, plano: r === "nao" ? valor.plano : null });
   }
 
-  // No "Não", quem aplica decide se abre chamado para a manutenção (gravado como plano de ação).
+  // No "Não", quem aplica decide se abre o chamado do plano de ação (vai ao concluir o checklist).
   function abrirChamado(abrir: boolean) {
     onChange({ ...valor, plano: abrir ? (valor.plano ?? planoVazio(quemPediu, local ?? "")) : null });
   }
@@ -182,7 +190,7 @@ export function PerguntaItem({
     e.target.value = "";
     const atuais = valor.plano?.fotos ?? [];
     const fotos = arquivos.filter((a) => tipoAnexo(a.name, a.type) === "foto" && a.size <= MAX_ANEXO_BYTES);
-    setErroEnvio(fotos.length < arquivos.length ? "Só fotos, de até 50 MB." : null);
+    setErroFoto(fotos.length < arquivos.length ? "Só fotos, de até 50 MB." : null);
     const novas = fotos
       .slice(0, Math.max(0, MAX_FOTOS_CHAMADO - atuais.length))
       .map((a) => ({ arquivo: a, url: URL.createObjectURL(a) }));
@@ -194,15 +202,6 @@ export function PerguntaItem({
     const foto = atuais[i];
     if (foto?.arquivo) URL.revokeObjectURL(foto.url);
     setPlano({ fotos: atuais.filter((_, j) => j !== i) });
-  }
-
-  async function enviarChamado() {
-    if (!onEnviarChamado || enviando) return;
-    setEnviando(true);
-    setErroEnvio(null);
-    const erro = await onEnviarChamado();
-    setEnviando(false);
-    setErroEnvio(erro);
   }
 
   function handleAnexo(e: React.ChangeEvent<HTMLInputElement>) {
@@ -495,7 +494,9 @@ export function PerguntaItem({
       {/* Só nas perguntas marcadas com "abre chamado" (infraestrutura, conserto, pintura...). */}
       {tipo === "sim_nao" && valor.resposta === "nao" && pergunta.plano_acao !== false && !chamadoEnviado && (
         <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
-          <p className="text-sm font-medium text-amber-900">Precisa de chamado para a manutenção?</p>
+          <p className="text-sm font-medium text-amber-900">
+            Precisa de chamado {paraDestino(destino)}?
+          </p>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -521,7 +522,7 @@ export function PerguntaItem({
 
       {valor.resposta === "nao" && valor.plano && chamadoEnviado && (
         <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-          <p className="text-sm font-semibold text-emerald-800">✓ Chamado enviado para a manutenção</p>
+          <p className="text-sm font-semibold text-emerald-800">✓ Chamado enviado {paraDestino(destino)}</p>
           <p className="mt-1 text-sm text-emerald-900">{valor.plano.o_que_fazer}</p>
           {valor.plano.fotos.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
@@ -538,7 +539,7 @@ export function PerguntaItem({
               rel="noreferrer"
               className="mt-2 inline-flex rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100"
             >
-              🔧 Acompanhar chamado
+              {ICONE_DESTINO[destino]} Acompanhar chamado
             </a>
           )}
           <p className="mt-2 text-xs text-emerald-800">O item fica como Não porque o chamado já foi aberto.</p>
@@ -547,7 +548,16 @@ export function PerguntaItem({
 
       {valor.resposta === "nao" && valor.plano && !chamadoEnviado && (
         <div className="mt-3 space-y-3 rounded-xl border border-red-100 bg-red-50 p-4">
-          <p className="text-sm font-semibold text-red-800">Chamado para manutenção</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-red-800">Chamado {paraDestino(destino)}</p>
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-red-800 ring-1 ring-red-200">
+              {ICONE_DESTINO[destino]} {ROTULO_DESTINO[destino]}
+            </span>
+          </div>
+          <p className="rounded-lg bg-white/70 px-3 py-2 text-xs text-slate-700 ring-1 ring-red-100">
+            📋 Não precisa enviar agora: este chamado vai {paraDestino(destino)} quando você{" "}
+            <strong>concluir o checklist</strong>.
+          </p>
 
           <div>
             <span className={labelCls}>Prioridade</span>
@@ -597,7 +607,7 @@ export function PerguntaItem({
               className={inputCls}
               value={valor.plano.o_que_fazer}
               onChange={(e) => setPlano({ o_que_fazer: e.target.value })}
-              placeholder="Ex.: Pintar a parede, esconder os cabos da TV"
+              placeholder={EXEMPLO_PEDIDO[destino]}
               maxLength={120}
             />
           </label>
@@ -665,25 +675,17 @@ export function PerguntaItem({
             </div>
           </div>
 
-          {faltandoPlano.length > 0 && (
-            <p className="text-xs font-medium text-red-600">Falta no chamado: {faltandoPlano.join(", ")}.</p>
-          )}
+          {erroFoto && <p className="text-xs font-medium text-red-700">{erroFoto}</p>}
 
-          {onEnviarChamado && (
-            <div className="border-t border-red-100 pt-3">
-              <button
-                type="button"
-                onClick={enviarChamado}
-                disabled={enviando}
-                className="w-full rounded-xl bg-red-700 px-4 py-3 text-sm font-semibold text-white transition hover:bg-red-800 disabled:opacity-60"
-              >
-                {enviando ? "Enviando chamado…" : "🔧 Enviar chamado para a manutenção"}
-              </button>
-              {erroEnvio && <p className="mt-2 text-xs font-medium text-red-700">{erroEnvio}</p>}
-              <p className="mt-2 text-xs text-slate-500">Se não enviar agora, o chamado vai junto quando finalizar o checklist.</p>
-            </div>
+          {faltandoPlano.length > 0 || !valor.plano.o_que_fazer.trim() ? (
+            <p className="border-t border-red-100 pt-3 text-xs font-medium text-red-600">
+              Falta no chamado: {[...(valor.plano.o_que_fazer.trim() ? [] : ["o que precisa ser feito"]), ...faltandoPlano].join(", ")}.
+            </p>
+          ) : (
+            <p className="border-t border-red-100 pt-3 text-xs font-semibold text-emerald-700">
+              ✓ Chamado pronto. Vai {paraDestino(destino)} ao concluir o checklist.
+            </p>
           )}
-          {!onEnviarChamado && erroEnvio && <p className="text-xs font-medium text-red-700">{erroEnvio}</p>}
         </div>
       )}
     </div>

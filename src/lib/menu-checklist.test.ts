@@ -15,6 +15,7 @@ describe("menuChecklist", () => {
       "Preencher checklist",
       "Inspeções",
       "Kanban",
+      "Chamados",
       "Gerenciar checklists",
       "Cadastros",
       "Relatórios",
@@ -37,6 +38,12 @@ describe("menuChecklist", () => {
   it("líder da Recreação vê Relatórios; o relatório diário fica oculto até para a Governança", () => {
     expect(rotulos("lider", { governanca: false, recreacao: true })).toContain("Relatórios");
     expect(rotulos("lider", { governanca: true, recreacao: false })).not.toContain("Relatório diário");
+  });
+
+  it("líder da Governança/Zeladoria vê o quadro de Chamados; outro líder e o aplicador, não", () => {
+    expect(rotulos("lider", { governanca: true, recreacao: false, chamados: true })).toContain("Chamados");
+    expect(rotulos("lider")).not.toContain("Chamados");
+    expect(rotulos("camareira", { governanca: true, recreacao: false, chamados: true })).not.toContain("Chamados");
   });
 
   it("aplicador preenche e vê o painel", () => {

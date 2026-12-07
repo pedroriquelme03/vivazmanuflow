@@ -1,8 +1,11 @@
 import webpush from "web-push";
 import { timingSafeEqual } from "node:crypto";
+import { ehQuadroChecklist } from "@/lib/ambiente-equipe";
 import {
+  destinatariosQuadroChecklist,
   destinoDoAviso,
   eventoDoWebhook,
+  linkQuadroChecklist,
   recebeAvisoNovoChamado,
   textoAviso,
   textoResposta,
@@ -88,10 +91,40 @@ export async function POST(request: Request) {
 
     let destinatarios: { id: string; role: string }[] = [];
     let aviso = { titulo: "Chamado", corpo: "" };
+    // Link fixo do aviso (quadro da Governança/Zeladoria); sem ele, vale o do papel.
+    let linkFixo: string | null = null;
 
-    if (evento.tipo === "chamado") {
+    if (evento.tipo === "chamado" && ehQuadroChecklist(evento.quadro)) {
+      let setorId = evento.setorId;
+      if (!setorId && evento.id) {
+        const demanda = await supabase
+          .from("demandas")
+          .select("gov_setor_destino_id")
+          .eq("id", evento.id)
+          .maybeSingle();
+        setorId = demanda.data?.gov_setor_destino_id ?? null;
+      }
+      if (!setorId) return Response.json({ ok: true });
+      const [membros, papeis] = await Promise.all([
+        supabase.from("gov_usuario_setores").select("usuario_id").eq("setor_id", setorId),
+        supabase.from("usuarios").select("id, governanca_papel").eq("ativo", true),
+      ]);
+      if (membros.error || papeis.error) {
+        console.error("aviso push", (membros.error ?? papeis.error)?.message);
+        return Response.json({ ok: false }, { status: 500 });
+      }
+      const papelDe = new Map((papeis.data ?? []).map((p) => [p.id, p.governanca_papel]));
+      destinatarios = destinatariosQuadroChecklist(
+        (pessoas.data ?? []).map((p) => ({ ...p, governanca_papel: papelDe.get(p.id) ?? null })),
+        (membros.data ?? []).map((m) => m.usuario_id),
+        evento.abertoPor,
+      );
+      aviso = textoAviso(evento.quadro, evento.titulo);
+      linkFixo = linkQuadroChecklist(evento.quadro);
+    } else if (evento.tipo === "chamado") {
+      const quadro = evento.quadro === "ti" ? "ti" : "manutencao";
       destinatarios = (pessoas.data ?? []).filter((pessoa) =>
-        recebeAvisoNovoChamado(pessoa, evento.quadro, evento.abertoPor),
+        recebeAvisoNovoChamado(pessoa, quadro, evento.abertoPor),
       );
       aviso = textoAviso(evento.quadro, evento.titulo);
     } else {
@@ -141,7 +174,7 @@ export async function POST(request: Request) {
       (inscricoes.data ?? []).map(async (inscricao) => {
         const role = papel.get(inscricao.usuario_id) ?? "lider";
         const token = role.startsWith("solicitante:") ? role.slice("solicitante:".length) : "";
-        const url = token ? `/acompanhar/${token}` : destinoDoAviso(role);
+        const url = token ? `/acompanhar/${token}` : (linkFixo ?? destinoDoAviso(role));
         try {
           await webpush.sendNotification(
             {

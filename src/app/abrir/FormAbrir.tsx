@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import type { DestinoChamado } from "@/lib/ambiente-equipe";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { idUnico } from "@/lib/id-unico";
@@ -67,7 +68,7 @@ export type FormAbrirProps = {
   nomeSolicitantePadrao?: string | null;
   propriedadePadrao?: string | null;
   /** Quadro em que o chamado nasce. Sem isso, fica em Manutenção. */
-  ambiente?: "manutencao" | "ti";
+  ambiente?: DestinoChamado;
   /** Programas cadastrados no TI. Só aparecem nesse ambiente. */
   sistemas?: Opcao[];
   /**
