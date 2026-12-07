@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { listaAmbientes } from "@/lib/ambiente-equipe";
+import { lerDestino, listaAmbientes, type DestinoChamado } from "@/lib/ambiente-equipe";
 import { getPerfil, rotaInicial } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { CartaoAbrirChamado } from "./CartaoAbrirChamado";
@@ -18,8 +18,9 @@ export default async function SolicitanteAbrirPage({
   if (perfil.role !== "solicitante") redirect(rotaInicial(perfil.role, perfil.ambientes));
 
   const { tipo } = await searchParams;
-  const permitidos = listaAmbientes(perfil.ambientes);
-  const pedido = tipo === "manutencao" || tipo === "ti" ? tipo : null;
+  // Governança e Zeladoria: qualquer solicitante abre.
+  const permitidos: DestinoChamado[] = [...listaAmbientes(perfil.ambientes), "governanca", "zeladoria"];
+  const pedido = lerDestino(tipo);
   // Sem área escolhida (ou uma que a pessoa não tem): volta para a escolha.
   // Nunca marca uma área sozinho.
   if (!pedido || !permitidos.includes(pedido)) redirect("/solicitante");

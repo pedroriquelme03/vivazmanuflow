@@ -274,3 +274,41 @@ describe("texto e destino", () => {
     );
   });
 });
+
+describe("Governança e Zeladoria", () => {
+  it("o webhook lê o destino e o setor", async () => {
+    const { eventoDoWebhook, textoAviso } = await import("@/lib/aviso-push");
+    const evento = eventoDoWebhook({
+      type: "INSERT",
+      table: "demandas",
+      record: {
+        id: "d1",
+        titulo: "UH 1002 - trocar enxoval",
+        ambiente: "governanca",
+        aberto_por: "u1",
+        gov_setor_destino_id: "s-gov",
+      },
+    });
+    expect(evento).toMatchObject({ tipo: "chamado", quadro: "governanca", setorId: "s-gov", id: "d1" });
+    expect(textoAviso("zeladoria", "Lixo no hall").titulo).toBe("Novo chamado de Zeladoria");
+  });
+
+  it("avisa só líder/admin marcado no setor, menos quem abriu", async () => {
+    const { destinatariosQuadroChecklist } = await import("@/lib/aviso-push");
+    const base = { ativo: true, ambientes: ["checklist"] };
+    const pessoas = [
+      { ...base, id: "lider", role: "colaborador", governanca_papel: "lider" },
+      { ...base, id: "aplicador", role: "colaborador", governanca_papel: null },
+      { ...base, id: "admin-fora", role: "admin", governanca_papel: null },
+      { ...base, id: "admin", role: "admin", governanca_papel: null },
+      { ...base, id: "quem-abriu", role: "colaborador", governanca_papel: "lider" },
+      { ...base, id: "inativo", role: "colaborador", governanca_papel: "lider", ativo: false },
+      { id: "sem-checklist", role: "lider", governanca_papel: "lider", ativo: true, ambientes: ["manutencao"] },
+    ];
+    const membros = ["lider", "aplicador", "admin", "quem-abriu", "inativo", "sem-checklist"];
+    expect(destinatariosQuadroChecklist(pessoas, membros, "quem-abriu").map((p) => p.id)).toEqual([
+      "lider",
+      "admin",
+    ]);
+  });
+});

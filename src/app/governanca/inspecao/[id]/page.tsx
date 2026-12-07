@@ -16,7 +16,8 @@ import {
 import { cuidaDoSetor } from "@/lib/checklist-setores";
 import { duracaoMinutos, emAberto, formatarDataCurta } from "@/lib/checklist-inspecao";
 import { notaPonderada } from "@/lib/checklist-regras";
-import { COR_SITUACAO, ROTULO_SITUACAO, situacaoChamado, type SituacaoChamado } from "@/lib/checklist-chamado";
+import { COR_SITUACAO, ROTULO_SITUACAO, rotuloSituacao, situacaoChamado, type SituacaoChamado } from "@/lib/checklist-chamado";
+import { ICONE_DESTINO, lerDestino, paraDestino } from "@/lib/ambiente-equipe";
 import { AcoesInspecao } from "../../AcoesInspecao";
 import { GovernancaShell } from "../../GovernancaShell";
 import { carregarSetoresDaPessoa } from "../../setores-dados";
@@ -57,7 +58,7 @@ export default async function InspecaoDetalhePage({
   // Nota com o peso de cada pergunta guardado na resposta (respostas antigas valem 1).
   const nota = notaPonderada(lista.map((r) => ({ resposta: r.resposta, peso: Number(r.pergunta_peso ?? 1) })));
 
-  // Situação na Manutenção dos chamados já abertos (sem o SQL, fica só o link).
+  // Situação dos chamados já abertos no setor que recebeu (sem o SQL, fica só o link).
   const planos = lista.flatMap((r) => r.gov_planos_acao);
   const comChamado = planos.filter((p) => p.demanda_id).map((p) => p.id);
   const { data: situacoes } = comChamado.length
@@ -66,6 +67,10 @@ export default async function InspecaoDetalhePage({
   const statusDoPlano = new Map((situacoes ?? []).map((s) => [s.plano_id, s]));
   const situacaoDo = (p: (typeof planos)[number]) =>
     situacaoChamado(statusDoPlano.get(p.id)?.status, Boolean(p.demanda_id || p.chamado_token), Boolean(p.resolvido_em));
+  const destinoDo = (p: (typeof planos)[number]) =>
+    lerDestino(statusDoPlano.get(p.id)?.destino ?? (p as { destino?: string | null }).destino) ?? "manutencao";
+  // Todos os chamados no mesmo setor: o resumo fala o setor; misturados, só a situação.
+  const destinoUnico = new Set(planos.map(destinoDo)).size === 1 && planos[0] ? destinoDo(planos[0]) : null;
   const contagem = planos.reduce<Partial<Record<SituacaoChamado, number>>>((acc, p) => {
     const s = situacaoDo(p);
     acc[s] = (acc[s] ?? 0) + 1;
@@ -132,7 +137,7 @@ export default async function InspecaoDetalhePage({
                 <span className="font-semibold text-slate-600">Chamados para manutenção:</span>
                 {(Object.keys(contagem) as SituacaoChamado[]).map((s) => (
                   <span key={s} className={`rounded-full px-2.5 py-1 font-semibold ${COR_SITUACAO[s]}`}>
-                    {contagem[s]} · {ROTULO_SITUACAO[s]}
+                    {contagem[s]} · {destinoUnico ? rotuloSituacao(s, destinoUnico) : ROTULO_SITUACAO[s]}
                   </span>
                 ))}
               </div>
@@ -203,7 +208,9 @@ export default async function InspecaoDetalhePage({
                         {r.gov_planos_acao.map((p) => (
                           <div key={p.id} className="mt-2 rounded-lg border border-red-100 bg-red-50 p-3 text-sm">
                             <div className="mb-1 flex items-center gap-2">
-                              <span className="font-semibold text-red-800">Chamado para manutenção</span>
+                              <span className="font-semibold text-red-800">
+                                {ICONE_DESTINO[destinoDo(p)]} Chamado {paraDestino(destinoDo(p))}
+                              </span>
                               <PrioridadeBadge prioridade={p.prioridade} />
                             </div>
                             <p className="text-slate-700">{p.o_que_fazer}</p>
@@ -225,6 +232,7 @@ export default async function InspecaoDetalhePage({
                             )}
                             <SituacaoDoChamado
                               situacao={situacaoDo(p)}
+                              destino={destinoDo(p)}
                               concluidoEm={statusDoPlano.get(p.id)?.concluido_em ?? null}
                               motivo={statusDoPlano.get(p.id)?.motivo ?? null}
                               token={p.chamado_token ?? null}
@@ -280,15 +288,17 @@ function AnexoDaResposta({ url }: { url: string }) {
   );
 }
 
-/** Selo da situação do chamado na Manutenção, com o link para acompanhar. */
+/** Selo da situação do chamado no setor que recebeu, com o link para acompanhar. */
 function SituacaoDoChamado({
   situacao,
+  destino,
   concluidoEm,
   motivo,
   token,
   checklistAberto,
 }: {
   situacao: SituacaoChamado;
+  destino: "manutencao" | "ti" | "governanca" | "zeladoria";
   concluidoEm: string | null;
   motivo: string | null;
   token: string | null;
@@ -296,14 +306,14 @@ function SituacaoDoChamado({
 }) {
   if (situacao === "nao_enviado") {
     return checklistAberto ? (
-      <p className="mt-2 text-xs text-slate-500">Ainda não enviado: vai para a Manutenção quando o checklist for finalizado.</p>
+      <p className="mt-2 text-xs text-slate-500">Ainda não enviado: vai {paraDestino(destino)} quando o checklist for finalizado.</p>
     ) : null;
   }
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${COR_SITUACAO[situacao]}`}>
-        {situacao === "concluido" ? "✓ " : "🔧 "}
-        {ROTULO_SITUACAO[situacao]}
+        {situacao === "concluido" ? "✓ " : `${ICONE_DESTINO[destino]} `}
+        {rotuloSituacao(situacao, destino)}
         {situacao === "concluido" && concluidoEm ? ` em ${formatDataHora(concluidoEm)}` : ""}
       </span>
       {token && (

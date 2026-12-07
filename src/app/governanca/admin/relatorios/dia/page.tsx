@@ -4,7 +4,7 @@ import { exigirGovernanca } from "@/lib/governanca-acesso";
 import { corNota } from "@/lib/governanca";
 import { formatarDataCurta, hojeEmSaoPaulo } from "@/lib/checklist-inspecao";
 import { notaDaInspecao, resumoDoDia, type InspecaoDoDia } from "@/lib/checklist-resumo-dia";
-import { COR_SITUACAO, ROTULO_SITUACAO, chamadoPendente, situacaoChamado } from "@/lib/checklist-chamado";
+import { COR_SITUACAO, chamadoPendente, rotuloSituacao, situacaoChamado } from "@/lib/checklist-chamado";
 import { GovernancaShell } from "../../../GovernancaShell";
 import { AbasRelatorios, Kpi, PrioridadeBadge, StatusBadge, Titulo, Vazio, btnSecundario, cardCls, inputCls } from "../../../ui";
 
@@ -79,7 +79,7 @@ export default async function ResumoDoDiaPage({ searchParams }: { searchParams: 
   }));
   const resumo = resumoDoDia(lista);
 
-  // Situação de cada chamado na Manutenção (sem o SQL, todos contam como abertos).
+  // Situação de cada chamado no setor que recebeu (sem o SQL, todos contam como abertos).
   const planos = abertos ?? [];
   const { data: situacoes } = planos.length
     ? await supabase.rpc("gov_situacao_chamados", { p_plano_ids: planos.map((p) => p.id) })
@@ -204,7 +204,7 @@ export default async function ResumoDoDiaPage({ searchParams }: { searchParams: 
                       </td>
                       <td className="px-4 py-3">
                         <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${COR_SITUACAO[c.situacao]}`}>
-                          {ROTULO_SITUACAO[c.situacao]}
+                          {rotuloSituacao(c.situacao, statusDe.get(c.id)?.destino)}
                         </span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">

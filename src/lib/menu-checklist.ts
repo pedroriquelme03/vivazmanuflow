@@ -1,6 +1,6 @@
 import type { GovPapel } from "@/lib/governanca";
 
-export type AcessoChecklist = "todos" | "equipe" | "admin" | "governanca" | "relatorios";
+export type AcessoChecklist = "todos" | "equipe" | "admin" | "governanca" | "relatorios" | "chamados";
 
 /**
  * O que depende do setor da pessoa (calculado no servidor):
@@ -13,6 +13,8 @@ export type AcessosSetor = {
   recreacao: boolean;
   /** A pessoa está no setor Governança (Checklist › Setores): o Checklist dela fica rosa. */
   corGovernanca?: boolean;
+  /** Líder de um setor que recebe chamados (Governança/Zeladoria): vê o quadro de chamados. */
+  chamados?: boolean;
 };
 export const SEM_ACESSOS_SETOR: AcessosSetor = { governanca: false, recreacao: false, corGovernanca: false };
 
@@ -45,6 +47,7 @@ export const MENU_CHECKLIST: ItemChecklist[] = [
   { href: "/governanca/relatorio-diario", rotulo: "Relatório diário", acesso: "governanca", oculto: true },
   { href: "/governanca/admin/inspecoes", rotulo: "Inspeções", acesso: "equipe" },
   { href: "/governanca/admin/kanban", rotulo: "Kanban", acesso: "equipe" },
+  { href: "/governanca/chamados", rotulo: "Chamados", acesso: "chamados" },
   { href: "/governanca/admin/processos", rotulo: "Gerenciar checklists", acesso: "equipe" },
   { href: "/governanca/admin/cadastros", rotulo: "Cadastros", acesso: "equipe", inclui: ROTAS_CADASTROS },
   {
@@ -62,6 +65,7 @@ export function podeAcessar(papel: GovPapel, acesso: AcessoChecklist, setor: Ace
   if (acesso === "equipe") return papel === "lider";
   if (acesso === "governanca") return setor.governanca;
   if (acesso === "relatorios") return setor.recreacao;
+  if (acesso === "chamados") return papel === "lider" && Boolean(setor.chamados);
   return false;
 }
 

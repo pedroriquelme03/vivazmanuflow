@@ -1,4 +1,10 @@
-import { listaAmbientes, type AmbienteEquipe } from "@/lib/ambiente-equipe";
+import {
+  ROTULO_DESTINO,
+  lerDestino,
+  listaAmbientes,
+  type AmbienteEquipe,
+  type DestinoChamado,
+} from "@/lib/ambiente-equipe";
 
 export type PessoaAviso = {
   id?: string;
@@ -72,6 +78,37 @@ export function recebeAvisoNovoChamado(
   if (!recebeAvisoChamado(pessoa, quadro)) return false;
   if (abertoPor && pessoa.id === abertoPor) return false;
   return true;
+}
+
+/**
+ * Chamado de Governança/Zeladoria: avisa quem cuida do setor que recebe, no
+ * Checklist: líder marcado no setor, ou admin marcado nele (admin sem o setor
+ * não recebe todos). Quem abriu não recebe.
+ */
+export function destinatariosQuadroChecklist<
+  T extends {
+    id: string;
+    role: string;
+    ativo: boolean;
+    ambientes: readonly string[] | null;
+    governanca_papel?: string | null;
+  },
+>(pessoas: readonly T[], membrosDoSetor: readonly string[], abertoPor: string | null): T[] {
+  const membros = new Set(membrosDoSetor);
+  return pessoas.filter(
+    (p) =>
+      p.ativo &&
+      membros.has(p.id) &&
+      p.id !== abertoPor &&
+      p.role !== "solicitante" &&
+      (p.ambientes ?? []).includes("checklist") &&
+      (p.role === "admin" || p.governanca_papel === "lider"),
+  );
+}
+
+/** Link do aviso para o quadro da Governança/Zeladoria. */
+export function linkQuadroChecklist(destino: DestinoChamado) {
+  return `/governanca/chamados?quadro=${destino}`;
 }
 
 export function destinoDoAviso(role: string) {
@@ -164,10 +201,10 @@ export function textoResposta(titulo: string, texto: string) {
   };
 }
 
-export function textoAviso(quadro: AmbienteEquipe, titulo: string) {
+export function textoAviso(quadro: DestinoChamado, titulo: string) {
   const nome = titulo.trim().slice(0, 120) || "Chamado novo";
   return {
-    titulo: quadro === "ti" ? "Novo chamado de TI" : "Novo chamado de Manutenção",
+    titulo: `Novo chamado de ${ROTULO_DESTINO[quadro]}`,
     corpo: nome,
   };
 }
@@ -175,9 +212,13 @@ export function textoAviso(quadro: AmbienteEquipe, titulo: string) {
 export type EventoAviso =
   | {
       tipo: "chamado";
+      /** Id do chamado (para buscar o setor, se o webhook não trouxer). */
+      id: string | null;
       titulo: string;
-      quadro: AmbienteEquipe;
+      quadro: DestinoChamado;
       abertoPor: string | null;
+      /** Governança/Zeladoria: setor do Checklist que recebe. */
+      setorId: string | null;
     }
   | {
       tipo: "resposta";
@@ -191,6 +232,8 @@ export function eventoDoWebhook(corpo: unknown): EventoAviso | null {
   const registro = raiz.record;
   if (!registro || typeof registro !== "object") return null;
   const linha = registro as {
+    id?: unknown;
+    gov_setor_destino_id?: unknown;
     titulo?: unknown;
     ambiente?: unknown;
     aberto_por?: unknown;
@@ -206,15 +249,18 @@ export function eventoDoWebhook(corpo: unknown): EventoAviso | null {
     return { tipo: "resposta", demandaId, texto };
   }
   const titulo = typeof linha.titulo === "string" ? linha.titulo : "";
-  const quadro: AmbienteEquipe = linha.ambiente === "ti" ? "ti" : "manutencao";
+  const quadro: DestinoChamado =
+    typeof linha.ambiente === "string" ? (lerDestino(linha.ambiente) ?? "manutencao") : "manutencao";
   if (!titulo.trim()) return null;
   const abertoPor = typeof linha.aberto_por === "string" ? linha.aberto_por : null;
-  return { tipo: "chamado", titulo, quadro, abertoPor };
+  const id = typeof linha.id === "string" ? linha.id : null;
+  const setorId = typeof linha.gov_setor_destino_id === "string" ? linha.gov_setor_destino_id : null;
+  return { tipo: "chamado", id, titulo, quadro, abertoPor, setorId };
 }
 
 export function chamadoDoWebhook(corpo: unknown): {
   titulo: string;
-  quadro: AmbienteEquipe;
+  quadro: DestinoChamado;
 } | null {
   const evento = eventoDoWebhook(corpo);
   if (!evento || evento.tipo !== "chamado") return null;

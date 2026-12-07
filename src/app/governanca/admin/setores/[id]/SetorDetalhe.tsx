@@ -241,7 +241,7 @@ function QuemAcessa({
         Quem acessa · {comAcesso.size} de {equipe.length}
       </h2>
       <p className="mt-0.5 text-sm text-slate-500">
-        Líderes e aplicadores marcados aqui veem e usam este setor. O administrador já vê todos.
+        Líderes e aplicadores marcados aqui veem e usam este setor. O administrador já vê todos, mas marcado aqui ele também recebe os avisos dos chamados deste setor.
       </p>
 
       {equipe.length === 0 ? (

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getPerfil } from "@/lib/auth";
-import { AMBIENTES_CHAMADO, lerAmbiente } from "@/lib/ambiente-equipe";
+import { DESTINOS_CHAMADO, ehQuadroChecklist, lerDestino } from "@/lib/ambiente-equipe";
 import { primeiroNome } from "@/lib/email-acesso";
 import { resolverVoltar } from "@/lib/resolver-ambiente";
 import { createClient } from "@/lib/supabase/server";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 const ROTA = "/chamados/abrir";
 
 /**
- * Qualquer pessoa logada abre chamado de Manutenção ou de TI, mesmo sem fazer
+ * Qualquer pessoa logada abre chamado de Manutenção, TI, Governança ou Zeladoria, mesmo sem fazer
  * parte da área. `usuarios.ambientes` só decide onde ela trabalha.
  * Igual ao solicitante: primeiro escolhe a área (nada vem marcado), depois o
  * formulário daquela área.
@@ -22,23 +22,27 @@ const ROTA = "/chamados/abrir";
 export default async function AbrirChamadoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tipo?: string }>;
+  searchParams: Promise<{ tipo?: string; volta?: string }>;
 }) {
   const perfil = await getPerfil();
   if (!perfil) redirect(`/login?next=${ROTA}`);
 
-  const ambiente = lerAmbiente((await searchParams).tipo);
+  const pedido = await searchParams;
+  const ambiente = lerDestino(pedido.tipo);
+  // Aberto pelo quadro da Governança/Zeladoria: depois de enviar, volta para o quadro.
+  const doQuadro = pedido.volta === "quadro" && ehQuadroChecklist(ambiente);
+  const quadro = `/governanca/chamados?quadro=${ambiente}`;
   if (perfil.role === "solicitante") {
     redirect(ambiente ? `/solicitante/abrir?tipo=${ambiente}` : "/solicitante");
   }
-  const voltar = await resolverVoltar(perfil);
+  const voltar = doQuadro ? { href: quadro, rotulo: "Voltar ao quadro de Chamados" } : await resolverVoltar(perfil);
 
   if (!ambiente) {
     return (
       <Moldura voltar={voltar}>
         <EscolherArea
           nome={primeiroNome(perfil.nome)}
-          ambientes={AMBIENTES_CHAMADO}
+          ambientes={DESTINOS_CHAMADO}
           rota={ROTA}
           className="mt-16"
         />
@@ -63,12 +67,11 @@ export default async function AbrirChamadoPage({
 
   return (
     <Moldura voltar={voltar}>
-      <Link
-        href={ROTA}
-        className="mt-4 inline-block text-sm text-slate-400 transition hover:text-brand-700"
-      >
-        ← Escolher outra área
-      </Link>
+      {!doQuadro && (
+        <Link href={ROTA} className="mt-4 inline-block text-sm text-slate-400 transition hover:text-brand-700">
+          ← Escolher outra área
+        </Link>
+      )}
       <CartaoAbrirChamado
         className="mt-3"
         ambiente={ambiente}
@@ -77,7 +80,7 @@ export default async function AbrirChamadoPage({
         propriedades={propriedades ?? []}
         solicitantes={solicitantes ?? []}
         sistemas={sistemasRes.data ?? []}
-        destino={`/chamados?tipo=${ambiente}`}
+        destino={doQuadro ? quadro : `/chamados?tipo=${ambiente}`}
       />
     </Moldura>
   );

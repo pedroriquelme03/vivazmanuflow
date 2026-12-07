@@ -23,6 +23,7 @@ import {
 } from "@/lib/demanda-gestor";
 import { PrioridadeTag } from "@/components/PrioridadeTag";
 import { DocumentoAnexo } from "@/components/DocumentoAnexo";
+import { OrigemChecklist } from "@/components/OrigemChecklist";
 import { VideoAnexo } from "@/components/VideoAnexo";
 import { ChatChamado } from "@/components/ChatChamado";
 import { EscolherMidia } from "@/components/EscolherMidia";
@@ -657,6 +658,8 @@ export function DetalheDemandaModal({
               {demanda.descricao}
             </p>
           )}
+
+          {!editandoConteudo && <OrigemChecklist demandaId={demanda.id} className="mt-3" />}
 
           {!editandoConteudo && demanda.sentry_issue_id && (
             <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">

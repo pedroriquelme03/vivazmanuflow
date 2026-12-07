@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
-import { recursoAmbienteAusente } from "@/lib/ambiente-equipe";
+import { ROTULO_DESTINO, recursoAmbienteAusente, type DestinoChamado } from "@/lib/ambiente-equipe";
 import { comprimirImagem } from "@/lib/comprimir-imagem";
 import { uploadAnexo } from "@/lib/upload-anexo";
 
@@ -29,7 +29,7 @@ export type ChamadoPendente = {
    * o chamado. Vazio só em itens guardados antes deste campo existir.
    */
   donoId?: string;
-  ambiente: "manutencao" | "ti";
+  ambiente: DestinoChamado;
   quemSolicita: string;
   titulo: string;
   descricao: string;
@@ -190,8 +190,15 @@ async function criarDemanda(supabase: Supabase, item: ChamadoPendente) {
     p_prioridade: prioridade(item),
     p_anexos: item.anexos,
   };
+  // Fora da Manutenção (o padrão), o tipo já vai na abertura: o aviso (push) sai para o
+  // quadro certo. Banco sem esse parâmetro: abre sem ele e o passo "ambiente" corrige.
+  const comTipo = item.ambiente !== "manutencao";
   const comChave = await comPrazo(
-    supabase.rpc("abrir_demanda_com_chave", { p_chave: item.chave, ...params }),
+    supabase.rpc("abrir_demanda_com_chave", {
+      p_chave: item.chave,
+      ...params,
+      ...(comTipo ? { p_ambiente: item.ambiente } : {}),
+    }),
     PRAZO_RPC_MS,
   );
   // Banco sem a migration da chave: abre do jeito antigo.
@@ -199,14 +206,15 @@ async function criarDemanda(supabase: Supabase, item: ChamadoPendente) {
     comChave.error && funcaoAusente(comChave.error.message)
       ? await chamar(supabase.rpc("abrir_demanda", params))
       : await chamar(Promise.resolve(comChave));
-  return primeiraLinha(resposta.data);
+  const tipoAplicado = comTipo && !comChave.error;
+  return { ...primeiraLinha(resposta.data), tipoAplicado };
 }
 
-async function marcarAmbienteTi(supabase: Supabase, demandaId: string) {
+async function marcarAmbiente(supabase: Supabase, demandaId: string, ambiente: DestinoChamado) {
   const { error } = await comPrazo(
     supabase.rpc("marcar_ambiente_demanda", {
       p_demanda_id: demandaId,
-      p_ambiente: "ti",
+      p_ambiente: ambiente,
     }),
     PRAZO_RPC_MS,
   );
@@ -217,7 +225,7 @@ async function marcarAmbienteTi(supabase: Supabase, demandaId: string) {
     supabase
       .from("demandas")
       .update({
-        ambiente: "ti",
+        ambiente,
         colaborador_id: null,
         status: "aberta",
         atribuido_em: null,
@@ -225,7 +233,7 @@ async function marcarAmbienteTi(supabase: Supabase, demandaId: string) {
       .eq("id", demandaId),
     {
       mensagem: () =>
-        "Chamado criado, mas não foi para o quadro de TI. Rode o SQL marcar_ambiente_demanda no Supabase e tente de novo.",
+        `Chamado criado, mas não foi para o quadro de ${ROTULO_DESTINO[ambiente]}. Rode o SQL marcar_ambiente_demanda no Supabase e tente de novo.`,
     },
   );
 }
@@ -270,9 +278,10 @@ export async function enviarChamado(
   await enviarAnexos(supabase, item, aoAvancar);
 
   if (!item.token) {
-    const { token, demanda_id } = await criarDemanda(supabase, item);
+    const { token, demanda_id, tipoAplicado } = await criarDemanda(supabase, item);
     item.token = token;
     item.demandaId = demanda_id;
+    if (tipoAplicado) item.passosFeitos.push("ambiente");
     await aoAvancar?.(item);
   }
   const token = item.token;
@@ -285,8 +294,8 @@ export async function enviarChamado(
     await aoAvancar?.(item);
   }
 
-  await passo("ambiente", item.ambiente === "ti" && demandaId, () =>
-    marcarAmbienteTi(supabase, demandaId!),
+  await passo("ambiente", item.ambiente !== "manutencao" && demandaId, () =>
+    marcarAmbiente(supabase, demandaId!, item.ambiente),
   );
   await passo("local", true, () => gravarLocal(supabase, item, token));
   await passo("experiencia", item.afetaExperiencia, () =>

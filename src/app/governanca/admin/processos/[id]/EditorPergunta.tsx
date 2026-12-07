@@ -25,6 +25,14 @@ import {
   type ConfigPlano,
 } from "@/lib/checklist-plano";
 import { Chave, btnPequeno, btnPequenoPerigo, inputCls } from "../../../ui";
+import {
+  DESTINOS_CHAMADO,
+  ICONE_DESTINO,
+  ROTULO_DESTINO,
+  lerDestino,
+  paraDestino,
+  type DestinoChamado,
+} from "@/lib/ambiente-equipe";
 
 /** Alvo de uma condicional: outra pergunta ou uma seção inteira do mesmo checklist. */
 export type AlvoCondicional = { tipo: "pergunta" | "secao"; id: string; rotulo: string };
@@ -107,6 +115,7 @@ export function EditorPergunta({
   const tipo = tipoItem(p.tipo);
   const exige = lerExige(p.exige);
   const tipoDoItem = tiposItem.find((t) => t.id === p.tipo_item_id);
+  const destino: DestinoChamado = lerDestino(p.chamado_destino) ?? "manutencao";
 
   const resumo = [
     p.obrigatoria ? "Obrigatória" : "Opcional",
@@ -114,7 +123,7 @@ export function EditorPergunta({
     p.permite_comentario !== false && "Aceita comentário",
     p.permite_foto !== false && "Aceita anexo",
     tipo === "selecao_unica" && p.aceita_nova_opcao && "Aceita opção nova",
-    tipo === "sim_nao" && p.plano_acao && "Chamado p/ manutenção no “Não”",
+    tipo === "sim_nao" && p.plano_acao && `${ICONE_DESTINO[destino]} Plano de ação ${paraDestino(destino)} no “Não”`,
     tipo === "sim_nao" &&
       p.plano_acao &&
       camposDoPlano(lerCamposPlano(p.plano_campos)).length > 0 &&
@@ -283,9 +292,9 @@ export function EditorPergunta({
                 <Chave
                   ligado={p.plano_acao}
                   onChange={(v) => atualizar({ plano_acao: v })}
-                  ajuda="Ao responder Não, pergunta se quer abrir chamado na Manutenção (quem aplica decide)."
+                  ajuda="Ao responder Não, quem aplica pode preencher um chamado. Ele é enviado quando o checklist for concluído."
                 >
-                  “Não” oferece chamado p/ manutenção
+                  “Não” tem plano de ação (chamado)
                 </Chave>
               )}
               {tipo === "sim_nao" && !registro && (
@@ -313,9 +322,29 @@ export function EditorPergunta({
 
           {tipo === "sim_nao" && p.plano_acao && !registro && (
             <Bloco
-              titulo="Campos do chamado para manutenção"
-              ajuda="Prioridade, o que fazer e o local sempre aparecem. Escolha o que mais pedir quando abrir o chamado."
+              titulo="Plano de ação"
+              ajuda="Para onde vai o chamado e o que pedir. Prioridade, o que fazer e o local sempre aparecem."
             >
+              <fieldset className="mb-4">
+                <legend className="mb-1.5 block text-xs font-medium text-slate-500">Para onde vai o chamado</legend>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {DESTINOS_CHAMADO.map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => d !== destino && atualizar({ chamado_destino: d })}
+                      aria-pressed={d === destino}
+                      className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
+                        d === destino
+                          ? "border-brand-500 bg-brand-50 text-brand-800 ring-1 ring-brand-500"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                      }`}
+                    >
+                      <span aria-hidden>{ICONE_DESTINO[d]}</span> {ROTULO_DESTINO[d]}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
               <CamposDoPlano config={lerCamposPlano(p.plano_campos)} onSalvar={(c) => atualizar({ plano_campos: c })} />
             </Bloco>
           )}

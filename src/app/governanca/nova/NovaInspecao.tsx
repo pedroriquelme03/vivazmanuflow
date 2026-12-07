@@ -20,7 +20,6 @@ import {
   tipoItem,
   type Acomodacao,
   type Camareira,
-  type Pergunta,
   type Prioridade,
   type Processo,
   type SecaoComPerguntas,
@@ -33,7 +32,8 @@ import { compararNumeroUh } from "@/lib/mapa-uhs";
 import { passoAvaliado } from "@/lib/checklist-avaliado";
 import { ehRegistro, pessoasDoSetor } from "@/lib/checklist-modelo";
 import { caminhoLugar, localNoChecklist, rotuloOndeChecklist, type Lugar } from "@/lib/checklist-lugares";
-import { extrasDoBanco, extrasParaGravar, lerCamposPlano, planoFaltando } from "@/lib/checklist-plano";
+import { extrasDoBanco, extrasParaGravar, lerCamposPlano } from "@/lib/checklist-plano";
+import { resumoPorDestino } from "@/lib/checklist-chamado";
 import { idUnico } from "@/lib/id-unico";
 import { ehOpcaoNova, limparOpcao, opcaoExistente } from "@/lib/checklist-opcoes";
 import { EscolhaChecklist } from "./EscolhaChecklist";
@@ -209,7 +209,12 @@ export function NovaInspecao({
   const [salvandoSecao, setSalvandoSecao] = useState(false);
   const criando = useRef<Promise<string> | null>(null);
   const [inspecaoIdFinal, setInspecaoIdFinal] = useState<string | null>(null);
-  const [chamadosAbertos, setChamadosAbertos] = useState<{ abertos: number; total: number } | null>(null);
+  const [chamadosAbertos, setChamadosAbertos] = useState<{
+    abertos: number;
+    total: number;
+    /** Destino de cada chamado aberto (para o resumo por setor). */
+    destinos: string[];
+  } | null>(null);
   const [busca, setBusca] = useState("");
   // Chamados para manutenção em aberto por local (UH), para avisar antes de aplicar.
   const [pendentes, setPendentes] = useState<Map<string, ChamadoPendente[]>>(new Map());
@@ -483,6 +488,18 @@ export function NovaInspecao({
   }
 
   const ultimaSecao = !secoes.slice(secaoIndex + 1).some((s) => temItemVisivel(s, escondidos));
+  // Planos de ação preenchidos e ainda não enviados: viram chamado ao concluir o checklist.
+  const destinosParaEnviar = secoes.flatMap((s) =>
+    escondidos.secoes.has(s.id)
+      ? []
+      : s.gov_perguntas
+          .filter((q) => !escondidos.perguntas.has(q.id))
+          .filter((q) => {
+            const r = respostas[q.id];
+            return r?.resposta === "nao" && r.plano && !r.plano.demandaId;
+          })
+          .map((q) => q.chamado_destino ?? "manutencao"),
+  );
   const temAnterior = secoes.slice(0, secaoIndex).some((s) => temItemVisivel(s, escondidos));
 
   function voltar() {
@@ -752,51 +769,6 @@ export function NovaInspecao({
     }
   }
 
-  /**
-   * Botão "Enviar chamado" do item: salva a seção e abre o chamado na Manutenção na hora.
-   * Devolve o erro para mostrar embaixo do botão (ou null se deu certo).
-   */
-  async function enviarChamado(secao: SecaoComPerguntas, q: Pergunta): Promise<string | null> {
-    const plano = respostas[q.id]?.plano;
-    if (!plano) return "Preencha o chamado.";
-    if (!plano.o_que_fazer.trim()) return "Diga o que precisa ser feito.";
-    const falta = planoFaltando(lerCamposPlano(q.plano_campos), plano.extras);
-    if (falta.length) return `Falta no chamado: ${falta.join(", ")}.`;
-    if (!(await salvarSecao(secao))) return "Não foi possível salvar. Verifique a conexão e tente de novo.";
-    try {
-      const id = await garantirInspecao();
-      const { data: resposta, error: eBusca } = await supabase
-        .from("gov_respostas")
-        .select("gov_planos_acao(id)")
-        .eq("inspecao_id", id)
-        .eq("pergunta_id", q.id)
-        .maybeSingle();
-      if (eBusca) throw eBusca;
-      const planoId = resposta?.gov_planos_acao?.[0]?.id;
-      if (!planoId) return "O chamado não foi salvo. Tente de novo.";
-      const { data, error } = await supabase.rpc("gov_enviar_chamado", { p_plano_id: planoId });
-      if (error) {
-        return error.code === "PGRST202"
-          ? "Falta rodar o SQL 20261126150000_checklist_chamado_na_hora.sql. O chamado vai ao finalizar o checklist."
-          : error.message;
-      }
-      const aberto = data as { demanda_id?: string; token?: string | null } | null;
-      if (!aberto?.demanda_id) return "O chamado não abriu. Tente de novo.";
-      setRespostas((prev) => {
-        const atual = prev[q.id];
-        if (!atual?.plano) return prev;
-        return {
-          ...prev,
-          [q.id]: { ...atual, plano: { ...atual.plano, demandaId: aberto.demanda_id!, token: aberto.token ?? null } },
-        };
-      });
-      return null;
-    } catch (err) {
-      console.warn("Enviar chamado:", err);
-      return "Não foi possível enviar. Verifique a conexão e tente de novo.";
-    }
-  }
-
   /** O que identifica o registro salvo: a pergunta identificadora ou a primeira (ex.: a atividade). */
   function resumoDoRegistro() {
     const primeira = secoes[0]?.gov_perguntas[0];
@@ -842,15 +814,21 @@ export function NovaInspecao({
         .update({ status: "finalizada", finalizada_em: new Date().toISOString() })
         .eq("id", id);
       if (error) throw error;
-      // Os planos de ação viram chamados na Manutenção ao finalizar (gatilho no banco).
+      // Os planos de ação viram chamados ao finalizar (gatilho no banco), cada um no seu setor.
+      // "*": funciona antes e depois do SQL que cria o destino.
       const { data: planos } = await supabase
         .from("gov_respostas")
-        .select("gov_planos_acao(chamado_token)")
+        .select("gov_planos_acao(*)")
         .eq("inspecao_id", id)
         .eq("resposta", "nao");
-      const todos = (planos ?? []).flatMap((r) => r.gov_planos_acao ?? []);
+      const todos = (planos ?? []).flatMap(
+        (r) => (r.gov_planos_acao ?? []) as { chamado_token: string | null; destino?: string | null }[],
+      );
+      const abertos = todos.filter((p) => p.chamado_token);
       setChamadosAbertos(
-        todos.length ? { abertos: todos.filter((p) => p.chamado_token).length, total: todos.length } : null,
+        todos.length
+          ? { abertos: abertos.length, total: todos.length, destinos: abertos.map((p) => p.destino ?? "manutencao") }
+          : null,
       );
       setInspecaoIdFinal(id);
       if (registro) setRegistrados((n) => n + 1);
@@ -1142,7 +1120,6 @@ export function NovaInspecao({
                     local={rotuloLocal(acomodacao)}
                     conferencia={conferenciaDe(q)}
                     pessoas={tipoItem(q.tipo) === "pessoa" ? pessoasDa(q) : undefined}
-                    onEnviarChamado={() => enviarChamado(secaoAtual, q)}
                   />
                 ))}
               </div>
@@ -1150,6 +1127,13 @@ export function NovaInspecao({
           </div>
 
           <div className="sticky bottom-0 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
+            {!registro && destinosParaEnviar.length > 0 && (
+              <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+                📋 {destinosParaEnviar.length === 1 ? "1 chamado preenchido" : `${destinosParaEnviar.length} chamados preenchidos`}.{" "}
+                {ultimaSecao ? "Ao finalizar o checklist, vão" : "Vão quando você finalizar o checklist"}:{" "}
+                <strong>{resumoPorDestino(destinosParaEnviar)}</strong>.
+              </p>
+            )}
             <div className="flex items-center gap-3">
               {temAnterior && (
                 <button type="button" onClick={() => irParaSecao(-1)} className={btnSecundario}>
@@ -1167,7 +1151,9 @@ export function NovaInspecao({
                   : ultimaSecao
                     ? registro
                       ? "Salvar registro"
-                      : "Finalizar checklist"
+                      : destinosParaEnviar.length > 0
+                        ? `Finalizar e enviar ${destinosParaEnviar.length} ${destinosParaEnviar.length === 1 ? "chamado" : "chamados"}`
+                        : "Finalizar checklist"
                     : "Próxima seção"}
               </button>
             </div>
@@ -1255,8 +1241,10 @@ export function NovaInspecao({
               }`}
             >
               {chamadosAbertos.abertos === chamadosAbertos.total
-                ? `🔧 ${chamadosAbertos.abertos} ${chamadosAbertos.abertos === 1 ? "plano de ação virou chamado" : "planos de ação viraram chamados"} no quadro da Manutenção.`
-                : `${chamadosAbertos.abertos} de ${chamadosAbertos.total} planos de ação viraram chamado na Manutenção. Abra o resumo para conferir.`}
+                ? `📋 Chamados enviados: ${resumoPorDestino(chamadosAbertos.destinos)}.`
+                : `${chamadosAbertos.abertos} de ${chamadosAbertos.total} planos de ação viraram chamado${
+                    chamadosAbertos.abertos ? ` (${resumoPorDestino(chamadosAbertos.destinos)})` : ""
+                  }. Abra o resumo para conferir.`}
             </p>
           )}
           <div className="mt-6 grid gap-2">
@@ -1283,25 +1271,25 @@ function Chip({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Selo no canto do botão da UH: quantos chamados de manutenção estão em aberto ali. */
+/** Selo no canto do botão da UH: quantos chamados do checklist estão em aberto ali. */
 function SeloChamados({ total }: { total: number }) {
   if (total === 0) return null;
   return (
     <span
       className="absolute left-1.5 top-1.5 rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white"
-      title={`${total} ${total === 1 ? "chamado aberto" : "chamados abertos"} para manutenção`}
+      title={`${total} ${total === 1 ? "chamado aberto" : "chamados abertos"} deste local`}
     >
       🔧{total}
     </span>
   );
 }
 
-/** Antes de começar: chamados de manutenção que este local ainda tem em aberto. */
+/** Antes de começar: chamados do checklist que este local ainda tem em aberto. */
 function AvisoChamados({ local, chamados }: { local: string; chamados: ChamadoPendente[] }) {
   return (
     <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
       <p className="text-sm font-semibold text-amber-900">
-        {local} tem {chamados.length} {chamados.length === 1 ? "chamado aberto" : "chamados abertos"} para manutenção
+        {local} tem {chamados.length} {chamados.length === 1 ? "chamado aberto" : "chamados abertos"}
       </p>
       <p className="mt-0.5 text-xs text-amber-800">
         Confira se já foi resolvido. A devolutiva (resolvido ou não) é dada no checklist que abriu o chamado.
