@@ -17,12 +17,14 @@ import { cuidaDoSetor } from "@/lib/checklist-setores";
 import { duracaoMinutos, emAberto, formatarDataCurta } from "@/lib/checklist-inspecao";
 import { notaPonderada } from "@/lib/checklist-regras";
 import { COR_SITUACAO, ROTULO_SITUACAO, rotuloSituacao, situacaoChamado, type SituacaoChamado } from "@/lib/checklist-chamado";
-import { ICONE_DESTINO, lerDestino, paraDestino } from "@/lib/ambiente-equipe";
+import { ICONE_DESTINO, ROTULO_DESTINO, lerDestino, paraDestino } from "@/lib/ambiente-equipe";
 import { AcoesInspecao } from "../../AcoesInspecao";
 import { GovernancaShell } from "../../GovernancaShell";
 import { carregarSetoresDaPessoa } from "../../setores-dados";
 import { PrioridadeBadge, StatusBadge, Vazio, cardCls } from "../../ui";
 import { ResolverPlano } from "./ResolverPlano";
+import { BotaoPdfChecklist } from "./BotaoPdfChecklist";
+import type { RelatorioChecklist } from "@/lib/checklist-relatorio-pdf";
 
 export const dynamic = "force-dynamic";
 
@@ -77,6 +79,42 @@ export default async function InspecaoDetalhePage({
     return acc;
   }, {});
 
+  // Dados do relatório em PDF (só para checklist finalizado).
+  const relatorio: RelatorioChecklist | null =
+    insp && insp.status === "finalizada"
+      ? {
+          checklist: insp.gov_processos?.nome ?? "Checklist",
+          local: insp.gov_acomodacoes
+            ? `${insp.gov_acomodacoes.tipo === "area" ? "" : "UH "}${insp.gov_acomodacoes.numero}`
+            : null,
+          identificacao: insp.identificacao ?? null,
+          colaborador: insp.gov_camareiras?.nome ?? null,
+          aplicador: insp.usuarios?.nome ?? "—",
+          dataReferencia: formatarDataCurta(insp.data_referencia),
+          inicio: formatDataHora(insp.criado_em),
+          fim: insp.finalizada_em ? formatDataHora(insp.finalizada_em) : null,
+          duracao: duracao !== null ? formatarDuracao(duracao) : null,
+          itens: grupos.flatMap((g) =>
+            g.itens.map((r) => {
+              const foto = r.anexo_url && tipoAnexo(r.anexo_url) === "foto" ? r.anexo_url : null;
+              return {
+                area: g.nome,
+                grupo: r.pergunta_grupo ?? null,
+                pergunta: r.pergunta_texto,
+                resposta: r.resposta,
+                peso: Number(r.pergunta_peso ?? 1),
+                valor:
+                  r.pergunta_tipo !== "sim_nao" && r.resposta !== "na" ? formatarValor(r.pergunta_tipo, r.valor) : null,
+                comentario: r.comentario ?? null,
+                imagens: [...(foto ? [foto] : []), ...r.gov_planos_acao.flatMap((p) => p.fotos ?? [])],
+                anexos: r.anexo_url && !foto ? [r.anexo_url] : [],
+                chamados: r.gov_planos_acao.map((p) => `${ROTULO_DESTINO[destinoDo(p)]}: ${p.o_que_fazer}`),
+              };
+            }),
+          ),
+        }
+      : null;
+
   return (
     <GovernancaShell perfil={perfil} papel={papel}>
       <Link
@@ -93,6 +131,8 @@ export default async function InspecaoDetalhePage({
           depoisDeExcluir={inspecionaEquipe(papel) ? "/governanca/admin/inspecoes" : "/governanca"}
         />
       )}
+
+      {relatorio && <BotaoPdfChecklist relatorio={relatorio} />}
 
       {!insp ? (
         <Vazio texto="Inspeção não encontrada." />
