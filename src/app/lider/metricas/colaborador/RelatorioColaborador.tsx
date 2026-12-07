@@ -6,12 +6,16 @@ import { BotoesExportar } from "@/components/BotoesExportar";
 import { fmtDataIso, fmtDuracao, nomeArquivo } from "@/lib/relatorio-exportar";
 import {
   COLUNAS_ATIVIDADES,
+  labelOrdem,
   linhaAtividade,
   montarRelatorioColaborador,
+  ORDEM_PADRAO,
+  ORDENS_ATIVIDADES,
   ordenarAtividades,
   resumoPorColaborador,
   type AtividadeColaborador,
   type ModoAtividades,
+  type OrdemAtividades,
 } from "@/lib/relatorio-colaborador";
 
 type Opcao = { id: string; nome: string };
@@ -49,6 +53,7 @@ export function RelatorioColaborador({
   const [colaboradorId, setColaboradorId] = useState("");
   const [propriedadeId, setPropriedadeId] = useState("");
   const [modo, setModo] = useState<ModoAtividades>("concluidas");
+  const [ordem, setOrdem] = useState<OrdemAtividades>(ORDEM_PADRAO);
   const [itens, setItens] = useState<AtividadeColaborador[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -109,8 +114,9 @@ export function RelatorioColaborador({
     if (propriedadeId) {
       t.push(`Local: ${propriedades.find((p) => p.id === propriedadeId)?.nome ?? "?"}`);
     }
+    t.push(`Ordenado por: ${labelOrdem(ordem)}`);
     return t;
-  }, [colaboradorId, propriedadeId, colaboradores, propriedades]);
+  }, [colaboradorId, propriedadeId, ordem, colaboradores, propriedades]);
 
   const resumo = useMemo(() => resumoPorColaborador(itens), [itens]);
 
@@ -136,12 +142,18 @@ export function RelatorioColaborador({
           montar={() =>
             itens.length === 0
               ? null
-              : montarRelatorioColaborador(itens, { inicio, fim, modo, filtros: filtrosTexto })
+              : montarRelatorioColaborador(itens, {
+                  inicio,
+                  fim,
+                  modo,
+                  ordem,
+                  filtros: filtrosTexto,
+                })
           }
         />
       </div>
 
-      <div className="mb-5 grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mb-5 grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="text-xs font-medium text-slate-600">
           De
           <input
@@ -201,8 +213,22 @@ export function RelatorioColaborador({
             <option value="recebidas">Recebidas no período (qualquer status)</option>
           </select>
         </label>
+        <label className="text-xs font-medium text-slate-600">
+          Ordenar por
+          <select
+            className={`${selectCls} mt-1`}
+            value={ordem}
+            onChange={(e) => setOrdem(e.target.value as OrdemAtividades)}
+          >
+            {ORDENS_ATIVIDADES.map((o) => (
+              <option key={o.valor} value={o.valor}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
         {periodoInvalido && (
-          <p className="text-sm text-red-700 sm:col-span-2 lg:col-span-5">
+          <p className="text-sm text-red-700 sm:col-span-2 lg:col-span-3">
             {inicio && fim ? "A data inicial não pode ser depois da final." : "Informe as duas datas."}
           </p>
         )}
@@ -240,7 +266,7 @@ export function RelatorioColaborador({
           {resumo.map((r) => {
             const lista = ordenarAtividades(
               itens.filter((a) => (a.colaborador_id ?? "—") === r.colaboradorId),
-              modo,
+              ordem,
             );
             return (
               <section key={r.colaboradorId}>

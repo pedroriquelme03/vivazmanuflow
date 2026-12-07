@@ -12,6 +12,7 @@ import {
 } from "./relatorio-exportar";
 import {
   montarRelatorioColaborador,
+  ordenarAtividades,
   resumoPorColaborador,
   type AtividadeColaborador,
 } from "./relatorio-colaborador";
@@ -118,5 +119,39 @@ describe("relatorio-colaborador", () => {
     });
     expect(d.titulo).toBe("Relatório de atividades — Ana");
     expect(d.secoes).toHaveLength(1);
+  });
+
+  describe("ordenarAtividades", () => {
+    const lista = [
+      atividade({ id: "x", criado_em: "2026-12-03T10:00:00Z", concluido_em: "2026-12-03T11:00:00Z", prioridade: "baixa", status: "concluida" }),
+      atividade({ id: "y", criado_em: "2026-12-01T10:00:00Z", concluido_em: null, prioridade: "alta", status: "em_andamento" }),
+      atividade({ id: "z", criado_em: "2026-12-02T10:00:00Z", concluido_em: "2026-12-05T09:00:00Z", prioridade: "media", status: "aberta", sublocal: "Apto 1" }),
+    ];
+    const ids = (o: Parameters<typeof ordenarAtividades>[1]) =>
+      ordenarAtividades(lista, o).map((a) => a.id);
+
+    it("padrão: abertura, mais antiga primeiro", () => {
+      expect(ids(undefined)).toEqual(["y", "z", "x"]);
+      expect(ids("abertura_desc")).toEqual(["x", "z", "y"]);
+    });
+
+    it("conclusão: sem conclusão vai para o fim nos dois sentidos", () => {
+      expect(ids("conclusao_asc")).toEqual(["x", "z", "y"]);
+      expect(ids("conclusao_desc")).toEqual(["z", "x", "y"]);
+    });
+
+    it("prioridade, status, local e tempo", () => {
+      expect(ids("prioridade")).toEqual(["y", "z", "x"]);
+      expect(ids("status")).toEqual(["z", "y", "x"]);
+      // "Vivaz / Bloco A" < "Vivaz / Bloco A / Apto 1"; empate desfeito pela abertura
+      expect(ids("local")).toEqual(["y", "x", "z"]);
+      // z termina depois de x (mesmo início), y não tem tempo (fim)
+      expect(ids("tempo_desc")).toEqual(["z", "x", "y"]);
+    });
+
+    it("não altera a lista original", () => {
+      ordenarAtividades(lista, "abertura_desc");
+      expect(lista.map((a) => a.id)).toEqual(["x", "y", "z"]);
+    });
   });
 });

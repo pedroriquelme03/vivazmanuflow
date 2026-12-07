@@ -104,19 +104,92 @@ export function resumoPorColaborador(itens: AtividadeColaborador[]): ResumoColab
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
-/** Data usada para ordenar e mostrar, conforme o modo. */
-export function dataReferencia(a: AtividadeColaborador, modo: ModoAtividades): string {
-  return (modo === "concluidas" ? a.concluido_em : a.atribuido_em) ?? a.criado_em;
+/** Como ordenar as atividades dentro da tabela de cada colaborador. */
+export type OrdemAtividades =
+  | "abertura_asc"
+  | "abertura_desc"
+  | "conclusao_asc"
+  | "conclusao_desc"
+  | "prioridade"
+  | "tempo_desc"
+  | "local"
+  | "status";
+
+/** Opções do seletor "Ordenar por", na ordem em que aparecem. */
+export const ORDENS_ATIVIDADES: { valor: OrdemAtividades; label: string }[] = [
+  { valor: "abertura_asc", label: "Abertura — mais antigas primeiro" },
+  { valor: "abertura_desc", label: "Abertura — mais recentes primeiro" },
+  { valor: "conclusao_asc", label: "Conclusão — mais antigas primeiro" },
+  { valor: "conclusao_desc", label: "Conclusão — mais recentes primeiro" },
+  { valor: "prioridade", label: "Prioridade — alta primeiro" },
+  { valor: "tempo_desc", label: "Tempo de execução — maior primeiro" },
+  { valor: "local", label: "Local — A a Z" },
+  { valor: "status", label: "Status" },
+];
+
+export const ORDEM_PADRAO: OrdemAtividades = "abertura_asc";
+
+const PESO_PRIORIDADE: Record<string, number> = { alta: 0, media: 1, baixa: 2 };
+const PESO_STATUS: Record<string, number> = {
+  aberta: 0,
+  atribuida: 1,
+  em_andamento: 2,
+  aguardando_validacao: 3,
+  concluida: 4,
+  cancelada: 5,
+};
+
+/** Compara valores que podem faltar: os que faltam vão sempre para o fim. */
+function comparaComVazio<T>(
+  a: T | null | undefined,
+  b: T | null | undefined,
+  cmp: (x: T, y: T) => number,
+): number {
+  if (a == null && b == null) return 0;
+  if (a == null) return 1;
+  if (b == null) return -1;
+  return cmp(a, b);
 }
 
-/** Atividades de um colaborador, da mais antiga para a mais nova. */
+const texto = (x: string, y: string) => x.localeCompare(y, "pt-BR");
+const numero = (x: number, y: number) => x - y;
+
+function comparar(a: AtividadeColaborador, b: AtividadeColaborador, ordem: OrdemAtividades) {
+  switch (ordem) {
+    case "abertura_asc":
+      return texto(a.criado_em, b.criado_em);
+    case "abertura_desc":
+      return texto(b.criado_em, a.criado_em);
+    case "conclusao_asc":
+      return comparaComVazio(a.concluido_em, b.concluido_em, texto);
+    case "conclusao_desc":
+      return comparaComVazio(a.concluido_em, b.concluido_em, (x, y) => texto(y, x));
+    case "prioridade":
+      return (PESO_PRIORIDADE[a.prioridade] ?? 9) - (PESO_PRIORIDADE[b.prioridade] ?? 9);
+    case "tempo_desc":
+      return comparaComVazio(tempoExecucao(a), tempoExecucao(b), (x, y) => numero(y, x));
+    case "local":
+      return comparaComVazio(localDaAtividade(a) || null, localDaAtividade(b) || null, texto);
+    case "status":
+      return (PESO_STATUS[a.status] ?? 9) - (PESO_STATUS[b.status] ?? 9);
+  }
+}
+
+/**
+ * Atividades de um colaborador na ordem escolhida. Empates ficam pela
+ * data de abertura, da mais antiga para a mais nova.
+ */
 export function ordenarAtividades(
   itens: AtividadeColaborador[],
-  modo: ModoAtividades,
+  ordem: OrdemAtividades = ORDEM_PADRAO,
 ): AtividadeColaborador[] {
-  return [...itens].sort((a, b) =>
-    dataReferencia(a, modo).localeCompare(dataReferencia(b, modo)),
+  return [...itens].sort(
+    (a, b) => comparar(a, b, ordem) || a.criado_em.localeCompare(b.criado_em) || texto(a.id, b.id),
   );
+}
+
+export function labelOrdem(ordem: OrdemAtividades): string {
+  return ORDENS_ATIVIDADES.find((o) => o.valor === ordem)?.label ?? ordem;
 }
 
 export const COLUNAS_ATIVIDADES = [
@@ -157,7 +230,13 @@ export function linhaAtividade(a: AtividadeColaborador, n: number) {
 /** Monta o documento do relatório (PDF/Excel), uma tabela por colaborador. */
 export function montarRelatorioColaborador(
   itens: AtividadeColaborador[],
-  opcoes: { inicio: string; fim: string; modo: ModoAtividades; filtros: string[] },
+  opcoes: {
+    inicio: string;
+    fim: string;
+    modo: ModoAtividades;
+    filtros: string[];
+    ordem?: OrdemAtividades;
+  },
 ): RelatorioDoc {
   const resumo = resumoPorColaborador(itens);
   const total = resumo.reduce(
@@ -202,7 +281,7 @@ export function montarRelatorioColaborador(
   for (const r of resumo) {
     const doColab = ordenarAtividades(
       itens.filter((a) => (a.colaborador_id ?? "—") === r.colaboradorId),
-      opcoes.modo,
+      opcoes.ordem,
     );
     secoes.push({
       titulo: `Atividades — ${r.nome}`,
