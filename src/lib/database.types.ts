@@ -1652,6 +1652,7 @@ export type Database = {
           tipo: string
           ativo: boolean
           criado_em: string
+          emails_relatorio: string[]
         }
         Insert: {
           modelo?: string
@@ -1667,6 +1668,7 @@ export type Database = {
           tipo?: string
           ativo?: boolean
           criado_em?: string
+          emails_relatorio?: string[]
         }
         Update: {
           modelo?: string
@@ -1682,6 +1684,7 @@ export type Database = {
           tipo?: string
           ativo?: boolean
           criado_em?: string
+          emails_relatorio?: string[]
         }
         Relationships: [
           {
@@ -1861,6 +1864,9 @@ export type Database = {
           finalizada_em: string | null
           data_referencia: string
           identificacao: string | null
+          relatorio_token: string
+          relatorio_enviado_em: string | null
+          relatorio_envio_erro: string | null
         }
         Insert: {
           id?: string
@@ -1874,6 +1880,9 @@ export type Database = {
           finalizada_em?: string | null
           data_referencia?: string
           identificacao?: string | null
+          relatorio_token?: string
+          relatorio_enviado_em?: string | null
+          relatorio_envio_erro?: string | null
         }
         Update: {
           id?: string
@@ -1887,6 +1896,9 @@ export type Database = {
           finalizada_em?: string | null
           data_referencia?: string
           identificacao?: string | null
+          relatorio_token?: string
+          relatorio_enviado_em?: string | null
+          relatorio_envio_erro?: string | null
         }
         Relationships: [
           {

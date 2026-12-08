@@ -117,7 +117,12 @@ function itemHtml(i: ItemRelatorio) {
 }
 
 /** HTML do relatório, pronto para imprimir em A4. */
-export function montarHtmlChecklist(r: RelatorioChecklist, geradoEm: string): string {
+export function montarHtmlChecklist(
+  r: RelatorioChecklist,
+  geradoEm: string,
+  /** true: abre já na impressão (botão do sistema). false: página com botão "Baixar PDF" (link sem login). */
+  imprimirAoAbrir = true,
+): string {
   const resumo = resumirChecklist(r.itens);
   const ident: [string, string | null][] = [
     ["Checklist", r.checklist],
@@ -158,7 +163,7 @@ export function montarHtmlChecklist(r: RelatorioChecklist, geradoEm: string): st
     .join("");
 
   const titulo = `${r.checklist}${r.local ? ` · ${r.local}` : ""}`;
-  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" />
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="robots" content="noindex, nofollow" />
 <title>${escHtml(titulo)}</title>
 <style>
   @page { size: A4; margin: 14mm 12mm; }
@@ -191,8 +196,13 @@ export function montarHtmlChecklist(r: RelatorioChecklist, geradoEm: string): st
   .obs { margin: 2px 0 0; color: #444; font-size: 10px; }
   .fotos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
   .fotos img { width: 150px; height: 112px; object-fit: cover; border: 1px solid #999; }
+  .barra { position: sticky; top: 0; background: #fff; padding: 8px 0; margin-bottom: 8px; border-bottom: 1px solid #ddd; text-align: right; }
+  .barra button { font: inherit; font-size: 13px; font-weight: bold; padding: 8px 14px; border-radius: 8px; border: 1px solid #333; background: #111; color: #fff; cursor: pointer; }
+  @media screen { body { max-width: 820px; margin: 0 auto; padding: 0 12px 24px; } }
+  @media print { .barra { display: none; } }
   footer { margin-top: 16px; border-top: 1px solid #000; padding-top: 4px; font-size: 9px; }
 </style></head><body>
+${imprimirAoAbrir ? "" : `<div class="barra"><button type="button" onclick="window.print()">Baixar PDF</button></div>`}
 <header>
   <div class="empresa">Vivaz Cataratas Resort · ManuFlow</div>
   <h1>${escHtml(titulo)}</h1>
@@ -212,6 +222,6 @@ ${resumo.naoSeAplica ? `<p class="obs">${resumo.naoSeAplica} item(ns) marcado(s)
 <p class="obs">Área aprovada com ${META_APROVACAO_AREA}% ou mais de aprovação. Percentuais consideram o peso de cada item.</p>
 ${detalhe}
 <footer>Vivaz Cataratas Resort · ManuFlow — ${escHtml(titulo)} — gerado em ${escHtml(geradoEm)}</footer>
-<script>window.onload=function(){window.focus();window.print()}</script>
+${imprimirAoAbrir ? "<script>window.onload=function(){window.focus();window.print()}</script>" : ""}
 </body></html>`;
 }

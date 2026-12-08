@@ -41,6 +41,8 @@ import { EscolhaChecklist } from "./EscolhaChecklist";
 import { PassoDados } from "./PassoDados";
 import { PerguntaItem, respostaVazia, type RespostaLocal } from "./PerguntaItem";
 import { Erro, PrioridadeBadge, Vazio, btnPrimario, btnSecundario, cardCls, inputCls } from "../ui";
+import { CompartilharRelatorio } from "../CompartilharRelatorio";
+import { enviarRelatorioAutomatico } from "../relatorio-actions";
 
 type Fase = "processo" | "acomodacao" | "dados" | "perguntas" | "salvando" | "concluido";
 type ProcessoResumo = Processo & { itens: number };
@@ -210,6 +212,8 @@ export function NovaInspecao({
   const [salvandoSecao, setSalvandoSecao] = useState(false);
   const criando = useRef<Promise<string> | null>(null);
   const [inspecaoIdFinal, setInspecaoIdFinal] = useState<string | null>(null);
+  // Resultado do envio automático do relatório por e-mail (só quando o modelo tem e-mail).
+  const [envioRelatorio, setEnvioRelatorio] = useState<{ ok: boolean; mensagem: string } | null>(null);
   const [chamadosAbertos, setChamadosAbertos] = useState<{
     abertos: number;
     total: number;
@@ -877,6 +881,11 @@ export function NovaInspecao({
           : null,
       );
       setInspecaoIdFinal(id);
+      setEnvioRelatorio(null);
+      // Manda o relatório para os e-mails do modelo; a tela não espera o envio.
+      enviarRelatorioAutomatico(id)
+        .then((r) => setEnvioRelatorio(r.para?.length || !r.ok ? r : null))
+        .catch(() => setEnvioRelatorio({ ok: false, mensagem: "Não deu para enviar o relatório por e-mail agora." }));
       if (registro) setRegistrados((n) => n + 1);
       setFase("concluido");
     } catch (err) {
@@ -1300,7 +1309,12 @@ export function NovaInspecao({
                   }. Abra o resumo para conferir.`}
             </p>
           )}
-          <div className="mt-6 grid gap-2">
+          {inspecaoIdFinal && (
+            <div className="mt-5">
+              <CompartilharRelatorio inspecaoId={inspecaoIdFinal} avisoEnvio={envioRelatorio} />
+            </div>
+          )}
+          <div className="mt-2 grid gap-2">
             {inspecaoIdFinal && (
               <Link href={`/governanca/inspecao/${inspecaoIdFinal}`} className={btnSecundario}>
                 Ver resumo

@@ -24,7 +24,9 @@ import { carregarSetoresDaPessoa } from "../../setores-dados";
 import { PrioridadeBadge, StatusBadge, Vazio, cardCls } from "../../ui";
 import { ResolverPlano } from "./ResolverPlano";
 import { BotaoPdfChecklist } from "./BotaoPdfChecklist";
-import type { RelatorioChecklist } from "@/lib/checklist-relatorio-pdf";
+import { linkRelatorioValido, mensagemRelatorio, montarRelatorioChecklist, urlRelatorio } from "@/lib/checklist-relatorio-dados";
+import { urlDoSite } from "@/lib/url-site";
+import { CompartilharRelatorio } from "../../CompartilharRelatorio";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +43,7 @@ export default async function InspecaoDetalhePage({
     supabase
       .from("gov_inspecoes")
       .select(
-        "*, gov_acomodacoes(numero, tipo), gov_camareiras(nome), usuarios(nome), gov_processos(nome, setor_id)",
+        "*, gov_acomodacoes(numero, tipo), gov_camareiras(nome), usuarios(nome), gov_processos(*)",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -79,41 +81,13 @@ export default async function InspecaoDetalhePage({
     return acc;
   }, {});
 
-  // Dados do relatório em PDF (só para checklist finalizado).
-  const relatorio: RelatorioChecklist | null =
+  // Dados do relatório em PDF e do link para compartilhar (só para checklist finalizado).
+  const relatorio =
     insp && insp.status === "finalizada"
-      ? {
-          checklist: insp.gov_processos?.nome ?? "Checklist",
-          local: insp.gov_acomodacoes
-            ? `${insp.gov_acomodacoes.tipo === "area" ? "" : "UH "}${insp.gov_acomodacoes.numero}`
-            : null,
-          identificacao: insp.identificacao ?? null,
-          colaborador: insp.gov_camareiras?.nome ?? null,
-          aplicador: insp.usuarios?.nome ?? "—",
-          dataReferencia: formatarDataCurta(insp.data_referencia),
-          inicio: formatDataHora(insp.criado_em),
-          fim: insp.finalizada_em ? formatDataHora(insp.finalizada_em) : null,
-          duracao: duracao !== null ? formatarDuracao(duracao) : null,
-          itens: grupos.flatMap((g) =>
-            g.itens.map((r) => {
-              const foto = r.anexo_url && tipoAnexo(r.anexo_url) === "foto" ? r.anexo_url : null;
-              return {
-                area: g.nome,
-                grupo: r.pergunta_grupo ?? null,
-                pergunta: r.pergunta_texto,
-                resposta: r.resposta,
-                peso: Number(r.pergunta_peso ?? 1),
-                valor:
-                  r.pergunta_tipo !== "sim_nao" && r.resposta !== "na" ? formatarValor(r.pergunta_tipo, r.valor) : null,
-                comentario: r.comentario ?? null,
-                imagens: [...(foto ? [foto] : []), ...r.gov_planos_acao.flatMap((p) => p.fotos ?? [])],
-                anexos: r.anexo_url && !foto ? [r.anexo_url] : [],
-                chamados: r.gov_planos_acao.map((p) => `${ROTULO_DESTINO[destinoDo(p)]}: ${p.o_que_fazer}`),
-              };
-            }),
-          ),
-        }
+      ? montarRelatorioChecklist(insp, lista, (p) => `${ROTULO_DESTINO[destinoDo(p)]}: ${p.o_que_fazer}`)
       : null;
+  const token = (insp as { relatorio_token?: string } | null)?.relatorio_token;
+  const link = relatorio && token ? urlRelatorio(await urlDoSite(), token) : null;
 
   return (
     <GovernancaShell perfil={perfil} papel={papel}>
@@ -133,6 +107,22 @@ export default async function InspecaoDetalhePage({
       )}
 
       {relatorio && <BotaoPdfChecklist relatorio={relatorio} />}
+      {relatorio && link && insp && (
+        <CompartilharRelatorio
+          inspecaoId={insp.id}
+          link={link}
+          mensagem={mensagemRelatorio(
+            { checklist: relatorio.checklist, local: relatorio.local, data: relatorio.dataReferencia, percentual: nota },
+            link,
+          )}
+          linkValido={linkRelatorioValido(insp)}
+          envio={{
+            emails: (insp.gov_processos as { emails_relatorio?: string[] } | null)?.emails_relatorio ?? [],
+            enviadoEm: (insp as { relatorio_enviado_em?: string | null }).relatorio_enviado_em ?? null,
+            erro: (insp as { relatorio_envio_erro?: string | null }).relatorio_envio_erro ?? null,
+          }}
+        />
+      )}
 
       {!insp ? (
         <Vazio texto="Inspeção não encontrada." />
