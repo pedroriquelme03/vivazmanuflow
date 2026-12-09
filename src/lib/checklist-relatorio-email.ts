@@ -21,6 +21,19 @@ export function lerEmails(texto: string | readonly string[]) {
   return { validos, invalidos };
 }
 
+/**
+ * Quem recebe o relatório sozinho ao finalizar: os e-mails do modelo e, se o modelo
+ * pedir, quem aplicou (e-mail do cadastro da pessoa). Sem repetidos.
+ */
+export function destinatariosAutomaticos(
+  processo: { emails_relatorio?: string[] | null; copia_aplicador?: boolean | null } | null,
+  emailAplicador: string | null | undefined,
+) {
+  const lista = [...(processo?.emails_relatorio ?? [])];
+  if (processo?.copia_aplicador && emailAplicador) lista.push(emailAplicador);
+  return lerEmails(lista).validos;
+}
+
 function pct(v: number | null) {
   return v === null ? "—" : `${v}%`;
 }

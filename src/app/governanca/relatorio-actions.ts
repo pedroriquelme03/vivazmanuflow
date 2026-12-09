@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getPerfil } from "@/lib/auth";
 import { papelGovernanca } from "@/lib/governanca";
 import { mensagemRelatorio, urlRelatorio } from "@/lib/checklist-relatorio-dados";
-import { MAX_EMAILS, emailRelatorio, lerEmails } from "@/lib/checklist-relatorio-email";
+import { MAX_EMAILS, destinatariosAutomaticos, emailRelatorio, lerEmails } from "@/lib/checklist-relatorio-email";
 import { carregarRelatorio } from "@/lib/checklist-relatorio-servidor";
 import { emailConfigurado, enviarEmail } from "@/lib/email-envio";
 import { createClient } from "@/lib/supabase/server";
@@ -36,17 +36,25 @@ function textoErro(e: unknown) {
 }
 
 /**
- * Envio automático ao finalizar: manda para os e-mails cadastrados no modelo,
- * uma vez só por checklist. Sem e-mail cadastrado, não faz nada.
+ * Envio automático ao finalizar: manda para os e-mails cadastrados no modelo (e,
+ * se o modelo pedir, para quem aplicou), uma vez só por checklist. Sem ninguém
+ * para receber, não faz nada.
  */
 export async function enviarRelatorioAutomatico(inspecaoId: string): Promise<Resultado & { para?: string[] }> {
   if (!(await podeVer(inspecaoId))) return { ok: false, mensagem: "Sem acesso a este checklist." };
   const servico = createServiceClient();
-  const dados = await carregarRelatorio(servico, { id: inspecaoId });
+  let dados: Awaited<ReturnType<typeof carregarRelatorio>>;
+  try {
+    dados = await carregarRelatorio(servico, { id: inspecaoId });
+  } catch (e) {
+    // Ex.: o SQL do envio ainda não rodou. Finalizar não pode depender disso: só registra.
+    console.error("Envio automático do relatório: não deu para ler o checklist", e);
+    return { ok: true, mensagem: "" };
+  }
   if (!dados) return { ok: false, mensagem: "Checklist não encontrado." };
 
-  const { validos: para } = lerEmails(dados.inspecao.gov_processos?.emails_relatorio ?? []);
-  if (!para.length) return { ok: true, mensagem: "Este checklist não tem e-mail cadastrado." };
+  const para = destinatariosAutomaticos(dados.inspecao.gov_processos, dados.inspecao.usuarios?.email);
+  if (!para.length) return { ok: true, mensagem: "Este checklist não envia o relatório por e-mail." };
   if (!emailConfigurado()) {
     await servico
       .from("gov_inspecoes")
@@ -106,7 +114,10 @@ export async function dadosParaCompartilhar(
   inspecaoId: string,
 ): Promise<{ link: string; mensagem: string; emails: string[] } | null> {
   if (!(await podeVer(inspecaoId))) return null;
-  const dados = await carregarRelatorio(createServiceClient(), { id: inspecaoId });
+  const dados = await carregarRelatorio(createServiceClient(), { id: inspecaoId }).catch((e) => {
+    console.error("Compartilhar relatório: não deu para ler o checklist", e);
+    return null;
+  });
   if (!dados) return null;
   const link = urlRelatorio(await urlDoSite(), dados.inspecao.relatorio_token);
   const r = dados.relatorio;

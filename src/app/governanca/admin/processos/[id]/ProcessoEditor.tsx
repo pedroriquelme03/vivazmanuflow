@@ -375,6 +375,8 @@ function DadosProcesso({
   const emailsAtuais = (processo as { emails_relatorio?: string[] }).emails_relatorio ?? [];
   const [emails, setEmails] = useState(emailsAtuais.join(", "));
   const emailsLidos = lerEmails(emails);
+  const copiaAtual = Boolean((processo as { copia_aplicador?: boolean }).copia_aplicador);
+  const [copiaAplicador, setCopiaAplicador] = useState(copiaAtual);
   const [usaAcomodacao, setUsaAcomodacao] = useState(processo.usa_acomodacao);
   const [tipo, setTipo] = useState<TipoProcesso>((processo.tipo as TipoProcesso) ?? "ambos");
   const [identificador, setIdentificador] = useState(processo.identificador_pergunta_id ?? "");
@@ -403,8 +405,8 @@ function DadosProcesso({
             <p className="mt-0.5 text-xs text-slate-500">Identifica pela resposta de: {perguntaIdentificador.texto}</p>
           )}
           <p className="mt-0.5 text-xs text-slate-500">
-            {emailsAtuais.length
-              ? `✉ Relatório enviado ao finalizar para: ${emailsAtuais.join(", ")}`
+            {emailsAtuais.length || copiaAtual
+              ? `✉ Relatório enviado ao finalizar para: ${[...emailsAtuais, ...(copiaAtual ? ["quem aplicou"] : [])].join(", ")}`
               : "✉ Sem envio automático do relatório por e-mail"}
           </p>
         </div>
@@ -427,6 +429,7 @@ function DadosProcesso({
           descricao: descricao.trim() || null,
           // Só manda quando mudou: antes do SQL do envio, a coluna ainda não existe.
           ...(emailsLidos.validos.join(",") !== emailsAtuais.join(",") ? { emails_relatorio: emailsLidos.validos } : {}),
+          ...(copiaAplicador !== copiaAtual ? { copia_aplicador: copiaAplicador } : {}),
           ...(modelo !== modeloDo(processo) ? { modelo } : {}),
           usa_acomodacao: modelo === "registro" ? false : usaAcomodacao,
           tipo: modelo === "registro" || !usaAcomodacao ? "ambos" : tipo,
@@ -473,6 +476,20 @@ function DadosProcesso({
             Não parece e-mail: {emailsLidos.invalidos.join(", ")}
           </span>
         )}
+      </label>
+      <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 accent-brand-600"
+          checked={copiaAplicador}
+          onChange={(e) => setCopiaAplicador(e.target.checked)}
+        />
+        <span>
+          Enviar cópia para quem aplicou
+          <span className="block text-xs text-slate-500">
+            Quem finaliza recebe o relatório no e-mail do cadastro dele. Bom para rondas; evite em checklists aplicados muitas vezes por dia.
+          </span>
+        </span>
       </label>
       <EscolhaModelo valor={modelo} onChange={setModelo} />
       {modelo === "checklist" && (

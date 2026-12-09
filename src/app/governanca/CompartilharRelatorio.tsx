@@ -63,6 +63,9 @@ export function CompartilharRelatorio({
     };
   }, [dados, inspecaoId]);
 
+  // Sem link (ex.: o SQL do envio ainda não rodou): não mostra o quadro.
+  if (falhou) return null;
+
   if (!linkValido) {
     return (
       <div className={`${cardCls} mb-4 text-sm text-slate-500`}>
@@ -113,9 +116,7 @@ export function CompartilharRelatorio({
 
       <StatusEnvio envio={envio} aviso={avisoEnvio ?? null} />
 
-      {falhou ? (
-        <p className="mt-3 text-sm text-red-700">Não deu para preparar o link agora. Abra o resumo do checklist e tente de novo.</p>
-      ) : !dados ? (
+      {!dados ? (
         <p className="mt-3 text-sm text-slate-500">Preparando o link…</p>
       ) : (
         <>

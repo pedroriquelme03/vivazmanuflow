@@ -10,7 +10,7 @@ import { fmtDataHora } from "@/lib/relatorio-exportar";
 
 /** Colunas que o relatório lê (o mesmo select serve para a tela e para o link). */
 export const SELECT_INSPECAO_RELATORIO =
-  "id, status, criado_em, finalizada_em, data_referencia, identificacao, tipo, relatorio_token, gov_acomodacoes(numero, tipo), gov_camareiras(nome), usuarios(nome), gov_processos(nome, emails_relatorio)";
+  "id, status, criado_em, finalizada_em, data_referencia, identificacao, tipo, relatorio_token, gov_acomodacoes(numero, tipo), gov_camareiras(nome), usuarios(nome, email), gov_processos(nome, emails_relatorio, copia_aplicador)";
 export const SELECT_RESPOSTAS_RELATORIO = "*, gov_planos_acao(*)";
 
 /** O link do relatório vale este tanto de dias depois da finalização. */

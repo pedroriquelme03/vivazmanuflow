@@ -1653,6 +1653,7 @@ export type Database = {
           ativo: boolean
           criado_em: string
           emails_relatorio: string[]
+          copia_aplicador: boolean
         }
         Insert: {
           modelo?: string
@@ -1669,6 +1670,7 @@ export type Database = {
           ativo?: boolean
           criado_em?: string
           emails_relatorio?: string[]
+          copia_aplicador?: boolean
         }
         Update: {
           modelo?: string
@@ -1685,6 +1687,7 @@ export type Database = {
           ativo?: boolean
           criado_em?: string
           emails_relatorio?: string[]
+          copia_aplicador?: boolean
         }
         Relationships: [
           {

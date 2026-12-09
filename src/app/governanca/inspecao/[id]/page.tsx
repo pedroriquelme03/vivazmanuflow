@@ -26,6 +26,7 @@ import { ResolverPlano } from "./ResolverPlano";
 import { BotaoPdfChecklist } from "./BotaoPdfChecklist";
 import { linkRelatorioValido, mensagemRelatorio, montarRelatorioChecklist, urlRelatorio } from "@/lib/checklist-relatorio-dados";
 import { urlDoSite } from "@/lib/url-site";
+import { destinatariosAutomaticos } from "@/lib/checklist-relatorio-email";
 import { CompartilharRelatorio } from "../../CompartilharRelatorio";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ export default async function InspecaoDetalhePage({
     supabase
       .from("gov_inspecoes")
       .select(
-        "*, gov_acomodacoes(numero, tipo), gov_camareiras(nome), usuarios(nome), gov_processos(*)",
+        "*, gov_acomodacoes(numero, tipo), gov_camareiras(nome), usuarios(nome, email), gov_processos(*)",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -117,7 +118,10 @@ export default async function InspecaoDetalhePage({
           )}
           linkValido={linkRelatorioValido(insp)}
           envio={{
-            emails: (insp.gov_processos as { emails_relatorio?: string[] } | null)?.emails_relatorio ?? [],
+            emails: destinatariosAutomaticos(
+              insp.gov_processos as { emails_relatorio?: string[]; copia_aplicador?: boolean } | null,
+              insp.usuarios?.email,
+            ),
             enviadoEm: (insp as { relatorio_enviado_em?: string | null }).relatorio_enviado_em ?? null,
             erro: (insp as { relatorio_envio_erro?: string | null }).relatorio_envio_erro ?? null,
           }}

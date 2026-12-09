@@ -7,7 +7,7 @@ import {
   tokenValido,
   urlRelatorio,
 } from "./checklist-relatorio-dados";
-import { emailRelatorio, lerEmails } from "./checklist-relatorio-email";
+import { destinatariosAutomaticos, emailRelatorio, lerEmails } from "./checklist-relatorio-email";
 import { montarHtmlChecklist, resumirChecklist } from "./checklist-relatorio-pdf";
 
 const insp = {
@@ -121,5 +121,25 @@ describe("página do link", () => {
     expect(pagina).toContain("Baixar PDF");
     expect(pagina).not.toContain("window.onload");
     expect(montarHtmlChecklist(r, "agora")).toContain("window.onload");
+  });
+});
+
+describe("destinatariosAutomaticos", () => {
+  it("só os e-mails do modelo quando a cópia está desligada", () => {
+    expect(destinatariosAutomaticos({ emails_relatorio: ["a@x.com"], copia_aplicador: false }, "eu@x.com")).toEqual(["a@x.com"]);
+  });
+
+  it("inclui quem aplicou quando o modelo pede, sem repetir", () => {
+    expect(destinatariosAutomaticos({ emails_relatorio: ["a@x.com", "EU@x.com"], copia_aplicador: true }, "eu@x.com")).toEqual([
+      "a@x.com",
+      "eu@x.com",
+    ]);
+    expect(destinatariosAutomaticos({ emails_relatorio: [], copia_aplicador: true }, "eu@x.com")).toEqual(["eu@x.com"]);
+  });
+
+  it("ninguém recebe sem e-mail no modelo e sem cópia (ou sem e-mail no cadastro)", () => {
+    expect(destinatariosAutomaticos({ emails_relatorio: [], copia_aplicador: false }, "eu@x.com")).toEqual([]);
+    expect(destinatariosAutomaticos({ emails_relatorio: [], copia_aplicador: true }, null)).toEqual([]);
+    expect(destinatariosAutomaticos(null, "eu@x.com")).toEqual([]);
   });
 });
