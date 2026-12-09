@@ -1,21 +1,20 @@
 /**
- * Envio de e-mail pelo servidor de e-mail da Vivaz (SMTP).
+ * Envio de e-mail pelo Resend (https://resend.com), pela API deles.
  * Configuração nas variáveis de ambiente (Vercel e .env.local):
- *   SMTP_HOST       mail.vivazcataratas.com.br
- *   SMTP_PORTA      465 (SSL)
- *   SMTP_USUARIO    e-mail que envia, ex.: checklist@vivazcataratas.com.br
- *   SMTP_SENHA      senha desse e-mail (nunca no código)
- *   SMTP_NOME       nome que aparece como remetente (opcional)
+ *   RESEND_API_KEY     chave da API (começa com "re_"; nunca no código)
+ *   EMAIL_REMETENTE    quem envia, num domínio verificado no Resend,
+ *                      ex.: "Checklist Vivaz <checklist@vivazcataratas.com.br>"
  */
-import nodemailer from "nodemailer";
+
+const API = "https://api.resend.com/emails";
+/** Limite do Resend por envio. */
+const MAX_PARA = 50;
 
 function config() {
-  const host = process.env.SMTP_HOST;
-  const usuario = process.env.SMTP_USUARIO;
-  const senha = process.env.SMTP_SENHA;
-  if (!host || !usuario || !senha) return null;
-  const porta = Number(process.env.SMTP_PORTA ?? 465);
-  return { host, porta, usuario, senha, nome: process.env.SMTP_NOME || "Checklist Vivaz" };
+  const chave = process.env.RESEND_API_KEY;
+  const remetente = process.env.EMAIL_REMETENTE;
+  if (!chave || !remetente) return null;
+  return { chave, remetente };
 }
 
 /** O e-mail do sistema está configurado? */
@@ -23,23 +22,39 @@ export function emailConfigurado() {
   return config() !== null;
 }
 
-export async function enviarEmail(msg: { para: string[]; assunto: string; texto: string; html: string }) {
+export async function enviarEmail(msg: {
+  para: string[];
+  assunto: string;
+  texto: string;
+  html: string;
+  /** Evita mandar o mesmo e-mail duas vezes se a chamada repetir (vale 24 h no Resend). */
+  idUnico?: string;
+}) {
   const c = config();
   if (!c) throw new Error("O e-mail do sistema ainda não foi configurado.");
-  const transporte = nodemailer.createTransport({
-    host: c.host,
-    port: c.porta,
-    // 465 é SSL direto; 587 começa sem e sobe para TLS.
-    secure: c.porta === 465,
-    auth: { user: c.usuario, pass: c.senha },
-    connectionTimeout: 15_000,
-    socketTimeout: 20_000,
+  if (!msg.para.length) throw new Error("Sem destinatário.");
+  if (msg.para.length > MAX_PARA) throw new Error(`No máximo ${MAX_PARA} destinatários por e-mail.`);
+
+  const resposta = await fetch(API, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${c.chave}`,
+      "Content-Type": "application/json",
+      ...(msg.idUnico ? { "Idempotency-Key": msg.idUnico } : {}),
+    },
+    body: JSON.stringify({
+      from: c.remetente,
+      to: msg.para,
+      subject: msg.assunto,
+      text: msg.texto,
+      html: msg.html,
+    }),
+    signal: AbortSignal.timeout(20_000),
   });
-  await transporte.sendMail({
-    from: { name: c.nome, address: c.usuario },
-    to: msg.para,
-    subject: msg.assunto,
-    text: msg.texto,
-    html: msg.html,
-  });
+  if (!resposta.ok) {
+    // O Resend devolve { message } explicando (domínio não verificado, chave errada, limite do dia...).
+    const corpo = (await resposta.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(`Resend recusou (${resposta.status}): ${corpo?.message ?? resposta.statusText}`);
+  }
+  return (await resposta.json()) as { id: string };
 }

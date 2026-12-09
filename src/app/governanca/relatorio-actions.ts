@@ -66,7 +66,7 @@ export async function enviarRelatorioAutomatico(inspecaoId: string): Promise<Res
 
   try {
     const link = urlRelatorio(await urlDoSite(), dados.inspecao.relatorio_token);
-    await enviarEmail({ para, ...emailRelatorio(dados.relatorio, dados.resumo, link) });
+    await enviarEmail({ para, ...emailRelatorio(dados.relatorio, dados.resumo, link), idUnico: `relatorio-auto-${inspecaoId}` });
     return { ok: true, mensagem: `Relatório enviado para ${para.join(", ")}.`, para };
   } catch (e) {
     console.error("Falha no envio automático do relatório", e);
