@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import * as Sentry from "@sentry/nextjs";
+import { conexaoCortada } from "@/lib/conexao-cortada";
 import { acaoDeVersaoAntiga, recarregarParaVersaoNova } from "@/lib/versao-antiga";
 
 export default function GlobalError({
@@ -12,6 +13,15 @@ export default function GlobalError({
   useEffect(() => {
     // Deploy novo enquanto a tela estava aberta: recarrega em vez de avisar.
     if (acaoDeVersaoAntiga(error) && recarregarParaVersaoNova()) return;
+    if (conexaoCortada(error)) {
+      // Sem internet, recarregar abriria a página de erro do navegador: espera voltar.
+      if (!navigator.onLine) {
+        const recarregar = () => window.location.reload();
+        window.addEventListener("online", recarregar, { once: true });
+        return () => window.removeEventListener("online", recarregar);
+      }
+      if (recarregarParaVersaoNova()) return;
+    }
     Sentry.captureException(error);
   }, [error]);
 

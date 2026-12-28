@@ -38,6 +38,7 @@ function supabaseFalso(
 describe("ehFalhaDeRede", () => {
   it("reconhece erros de fetch do navegador", () => {
     expect(ehFalhaDeRede(new TypeError("Failed to fetch"))).toBe(true);
+    expect(ehFalhaDeRede("TypeError: network error")).toBe(true);
     expect(ehFalhaDeRede(new TypeError("Load failed"))).toBe(true);
     expect(ehFalhaDeRede("TypeError: NetworkError when attempting to fetch resource.")).toBe(true);
     expect(ehFalhaDeRede(new SemConexao())).toBe(true);
