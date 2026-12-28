@@ -57,7 +57,7 @@ export class SemConexao extends Error {
 }
 
 const TEXTO_FALHA_REDE =
-  /failed to fetch|load failed|networkerror|network request failed|fetch failed|err_internet|err_network/i;
+  /failed to fetch|load failed|network ?error|network request failed|fetch failed|err_internet|err_network/i;
 
 export function ehFalhaDeRede(erro: unknown): boolean {
   if (erro instanceof SemConexao) return true;
