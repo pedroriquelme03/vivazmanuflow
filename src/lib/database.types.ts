@@ -2312,6 +2312,10 @@ export type Database = {
         Args: { p_plano_ids: string[] }
         Returns: { plano_id: string; status: string; concluido_em: string | null; motivo: string | null; destino: string | null }[]
       }
+      gov_tempo_checklists: {
+        Args: Record<PropertyKey, never>
+        Returns: { processo_id: string; checklist: string; setor: string | null; finalizadas: number; media_min: number }[]
+      }
       gov_quadros_chamado: {
         Args: Record<PropertyKey, never>
         Returns: { setor_id: string; nome: string; destino: string; propriedade_id: string }[]

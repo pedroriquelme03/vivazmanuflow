@@ -85,6 +85,16 @@ export function porSetor(lista: readonly InspecaoPainel[], dia: string): LinhaSe
     .sort((a, b) => b.finalizadas + b.emAberto - (a.finalizadas + a.emAberto) || a.setor.localeCompare(b.setor, "pt-BR"));
 }
 
+/** "28/12 14:00 às 14:32"; repete o dia no fim quando terminou em outro (horário de Brasília). */
+export function inicioEFim(inicio: string, fim: string) {
+  const parte = (iso: string, opcoes: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", ...opcoes }).format(new Date(iso));
+  const dia = (iso: string) => parte(iso, { day: "2-digit", month: "2-digit" });
+  const hora = (iso: string) => parte(iso, { hour: "2-digit", minute: "2-digit" });
+  const diaFim = dia(fim) === dia(inicio) ? "" : `${dia(fim)} `;
+  return `${dia(inicio)} ${hora(inicio)} às ${diaFim}${hora(fim)}`;
+}
+
 export type Comparacao = {
   /** "▲ 3 a mais", "▼ caiu 4,5", "igual a ontem"… */
   texto: string;

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { exigirGovernanca } from "@/lib/governanca-acesso";
-import { MIGRATION_HINT_GOV, corNota, erroSchemaGov, inspecionaEquipe } from "@/lib/governanca";
-import { formatarDataCurta, hojeEmSaoPaulo } from "@/lib/checklist-inspecao";
+import { MIGRATION_HINT_GOV, corNota, erroSchemaGov, formatarDuracao, inspecionaEquipe } from "@/lib/governanca";
+import { duracaoMinutos, formatarDataCurta, hojeEmSaoPaulo } from "@/lib/checklist-inspecao";
 import { chamadoPendente, situacaoChamado } from "@/lib/checklist-chamado";
 import {
   compararComOntem,
@@ -15,9 +15,14 @@ import {
   type InspecaoPainel,
 } from "@/lib/checklist-painel";
 import { GovernancaShell } from "./GovernancaShell";
+import { TempoAplicacao } from "./TempoAplicacao";
 import { Erro, StatusBadge, Vazio, cardCls } from "./ui";
 
 export const dynamic = "force-dynamic";
+
+/** Quantas aplicações aparecem ao abrir o tempo de um checklist. */
+const ULTIMAS_APLICACOES = 50;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const DIAS_SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
@@ -36,16 +41,22 @@ function rotuloLocal(a: { numero: string; tipo: string } | null) {
   return a.tipo === "area" ? a.numero : `UH ${a.numero}`;
 }
 
-export default async function GovernancaHome() {
+export default async function GovernancaHome({
+  searchParams,
+}: {
+  searchParams: Promise<{ tempo?: string | string[] }>;
+}) {
   const { perfil, papel } = await exigirGovernanca("/governanca");
   const equipe = inspecionaEquipe(papel);
+  const { tempo } = await searchParams;
+  const tempoDe = typeof tempo === "string" && UUID.test(tempo) ? tempo : null;
   const hoje = hojeEmSaoPaulo();
   const ontem = somarDias(hoje, -1);
   const inicioSemana = somarDias(hoje, -6);
 
   const supabase = await createClient();
   // O banco já filtra: admin vê tudo, líder os setores dele, aplicador só os próprios.
-  const [semana, doisDias, abertas, meusSetores, planos] = await Promise.all([
+  const [semana, doisDias, abertas, meusSetores, planos, tempos, aplicacoes] = await Promise.all([
     supabase
       .from("gov_inspecoes")
       .select("status, data_referencia")
@@ -76,9 +87,22 @@ export default async function GovernancaHome() {
     equipe
       ? supabase.from("gov_planos_acao").select("id").not("demanda_id", "is", null).is("resolvido_em", null).limit(300)
       : Promise.resolve({ data: [] as { id: string }[] }),
+    supabase.rpc("gov_tempo_checklists"),
+    tempoDe
+      ? supabase
+          .from("gov_inspecoes")
+          .select(
+            "id, criado_em, finalizada_em, identificacao, gov_acomodacoes(numero, tipo), gov_camareiras(nome), usuarios(nome)",
+          )
+          .eq("processo_id", tempoDe)
+          .eq("status", "finalizada")
+          .not("finalizada_em", "is", null)
+          .order("finalizada_em", { ascending: false })
+          .limit(ULTIMAS_APLICACOES)
+      : null,
   ]);
 
-  const erro = semana.error ?? doisDias.error ?? abertas.error;
+  const erro = semana.error ?? doisDias.error ?? abertas.error ?? aplicacoes?.error;
 
   const recentes = (doisDias.data ?? []).map((i) => ({
     id: i.id,
@@ -263,6 +287,27 @@ export default async function GovernancaHome() {
         </section>
       </div>
 
+      <TempoAplicacao
+        modelos={tempos.data ?? []}
+        selecionado={tempoDe}
+        aplicacoes={(aplicacoes?.data ?? []).map((i) => ({
+          id: i.id,
+          titulo: [i.identificacao, rotuloLocal(i.gov_acomodacoes)].filter(Boolean).join(" · "),
+          detalhe: [i.gov_camareiras?.nome, equipe && i.usuarios?.nome && `por ${i.usuarios.nome}`]
+            .filter(Boolean)
+            .join(" · "),
+          inicio: i.criado_em,
+          fim: i.finalizada_em ?? i.criado_em,
+        }))}
+        erro={
+          tempos.error
+            ? erroSchemaGov(tempos.error.message, tempos.error.code)
+              ? "Falta rodar o SQL supabase/migrations/20261229120000_checklist_tempo_aplicacao.sql no Supabase."
+              : tempos.error.message
+            : null
+        }
+      />
+
       {/* Uma lista embaixo da outra, ocupando a largura toda. */}
       <div className="space-y-6">
         {/* Em aberto */}
@@ -338,6 +383,7 @@ export default async function GovernancaHome() {
                         </p>
                         <p className="text-xs text-slate-400">
                           {quando(i.finalizadaEm ?? i.criadoEm)}
+                          {i.finalizadaEm && ` · durou ${formatarDuracao(duracaoMinutos(i.criadoEm, i.finalizadaEm))}`}
                           {naos > 0 && <span className="font-semibold text-red-600"> · {naos} “Não”</span>}
                         </p>
                       </div>
