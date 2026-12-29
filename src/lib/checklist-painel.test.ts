@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compararComOntem, numerosDoDia, porSetor, serieDiaria, somarDias, type InspecaoPainel } from "./checklist-painel";
+import { compararComOntem, inicioEFim, numerosDoDia, porSetor, serieDiaria, somarDias, type InspecaoPainel } from "./checklist-painel";
 
 const r = (resposta: string | null, chamados = 0) => ({ resposta, peso: 1, chamados });
 const HOJE = "2026-12-02";
@@ -41,6 +41,11 @@ describe("painel do dia", () => {
     expect(compararComOntem(90, 92.5, true, "nota")).toEqual({ texto: "▼ caiu 2,5 pontos", tom: "ruim" });
     expect(compararComOntem(3, 3)).toEqual({ texto: "igual a ontem", tom: "neutro" });
     expect(compararComOntem(80, null, true).tom).toBe("neutro");
+  });
+
+  it("início e fim no horário de Brasília, com o dia do fim só quando muda", () => {
+    expect(inicioEFim("2026-12-28T17:00:00Z", "2026-12-28T17:32:00Z")).toBe("28/12 14:00 às 14:32");
+    expect(inicioEFim("2026-12-29T02:50:00Z", "2026-12-29T03:10:00Z")).toBe("28/12 23:50 às 29/12 00:10");
   });
 
   it("soma dias atravessando o mês", () => {

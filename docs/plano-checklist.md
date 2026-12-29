@@ -29,6 +29,7 @@
 | `20261126140000_checklist_zerar_testes.sql` | Apaga todos os checklists, respostas, planos e relatórios diários de teste (ficam pessoas, setores, locais e modelos) | Rodado |
 | `20261126150000_checklist_chamado_na_hora.sql` | Fotos no chamado, botão Enviar chamado (abre na hora) e situação do chamado na manutenção | Rodado |
 | `20261126160000_checklist_cor_governanca.sql` | Liga a Fabiana (admin) à Governança para o checklist dela ficar rosa | Rodado |
+| `20261229120000_checklist_tempo_aplicacao.sql` | Hora de fim gravada pelo banco e tempo médio por checklist no Início | **Rodar** |
 
 Sem SQL (só código): Cadastros da Manutenção/TI para o líder (cada um só o próprio sistema;
 Solicitações só para a TI), relatórios com filtros, telas novas de Equipe e Cadastros.

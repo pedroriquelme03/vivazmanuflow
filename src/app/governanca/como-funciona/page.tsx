@@ -173,6 +173,10 @@ const DETALHES: Detalhe[] = [
             e o admin veem também os chamados que ainda estão com a manutenção.
           </>,
           "Mostra os últimos 7 dias, o resumo por setor, quem está preenchendo agora e o que foi finalizado hoje.",
+          <>
+            Em <b>Tempo de aplicação</b>, a média de cada checklist finalizado. Toque em um para ver quanto durou cada
+            aplicação.
+          </>,
           "Cada um vê o seu: administrador todos os setores, líder os setores dele, aplicador o que ele preencheu.",
         ],
       },
