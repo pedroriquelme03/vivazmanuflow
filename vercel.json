@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
     { "path": "/api/cron/ocupacao", "schedule": "0 16 * * *" },
-    { "path": "/api/cron/ocupacao", "schedule": "0 20 * * *" }
+    { "path": "/api/cron/ocupacao", "schedule": "0 20 * * *" },
+    { "path": "/api/cron/ronda-diaria", "schedule": "0 11 * * *" }
   ]
 }
