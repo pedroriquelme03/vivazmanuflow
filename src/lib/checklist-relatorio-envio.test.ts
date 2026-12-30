@@ -125,6 +125,11 @@ describe("página do link", () => {
 });
 
 describe("destinatariosAutomaticos", () => {
+  it("a Ronda Operacional não manda na hora para a lista (vai no e-mail das 8h)", () => {
+    const ronda = { nome: "RONDA OPERACIONAL", emails_relatorio: ["a@x.com"], copia_aplicador: false };
+    expect(destinatariosAutomaticos(ronda, "eu@x.com")).toEqual([]);
+    expect(destinatariosAutomaticos({ ...ronda, copia_aplicador: true }, "eu@x.com")).toEqual(["eu@x.com"]);
+  });
   it("só os e-mails do modelo quando a cópia está desligada", () => {
     expect(destinatariosAutomaticos({ emails_relatorio: ["a@x.com"], copia_aplicador: false }, "eu@x.com")).toEqual(["a@x.com"]);
   });

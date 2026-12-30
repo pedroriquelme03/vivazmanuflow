@@ -35,7 +35,7 @@ import { EscolhaModelo } from "../EscolhaModelo";
 import { OndeSeAplica } from "./OndeSeAplica";
 import { rotuloOndeChecklist, type Lugar } from "@/lib/checklist-lugares";
 import { EditorPergunta, type AlvoCondicional } from "./EditorPergunta";
-import { lerDestino } from "@/lib/ambiente-equipe";import { lerEmails } from "@/lib/checklist-relatorio-email";
+import { lerDestino } from "@/lib/ambiente-equipe";import { lerEmails, recebeAsOito } from "@/lib/checklist-relatorio-email";
 
 
 export function ProcessoEditor({
@@ -405,7 +405,9 @@ function DadosProcesso({
             <p className="mt-0.5 text-xs text-slate-500">Identifica pela resposta de: {perguntaIdentificador.texto}</p>
           )}
           <p className="mt-0.5 text-xs text-slate-500">
-            {emailsAtuais.length || copiaAtual
+            {recebeAsOito(processo.nome) && emailsAtuais.length
+              ? `✉ E-mail todo dia às 8h (fez ou não fez) para: ${emailsAtuais.join(", ")}${copiaAtual ? " · cópia para quem aplicou ao finalizar" : ""}`
+              : emailsAtuais.length || copiaAtual
               ? `✉ Relatório enviado ao finalizar para: ${[...emailsAtuais, ...(copiaAtual ? ["quem aplicou"] : [])].join(", ")}`
               : "✉ Sem envio automático do relatório por e-mail"}
           </p>
@@ -469,7 +471,9 @@ function DadosProcesso({
           onChange={(e) => setEmails(e.target.value)}
         />
         <span className="mt-1 block text-xs text-slate-500">
-          Ao finalizar, o relatório vai sozinho para estes e-mails (separe por vírgula). Em branco, não envia.
+          {recebeAsOito(nome)
+            ? "Todo dia às 8h, estes e-mails recebem se a ronda da noite foi feita ou não, com o resumo (separe por vírgula). Em branco, não envia."
+            : "Ao finalizar, o relatório vai sozinho para estes e-mails (separe por vírgula). Em branco, não envia."}
         </span>
         {emailsLidos.invalidos.length > 0 && (
           <span className="mt-1 block text-xs font-medium text-red-700">
