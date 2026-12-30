@@ -20,19 +20,17 @@ const NOME_CHECKLIST = "%ronda operacional%";
 
 /**
  * Qualquer falha ao ler o banco vira erro: nunca manda "não foi feita" sem ter certeza.
- * Quem recebe fica na variável RONDA_EMAILS (separados por vírgula), fora do código.
+ * Quem recebe são os e-mails cadastrados no próprio checklist (Gerenciar checklists > Editar).
  */
 export async function enviarRondaDiaria(agora = new Date()) {
-  const { validos: para, invalidos } = lerEmails(process.env.RONDA_EMAILS ?? "");
-  if (invalidos.length) throw new Error("RONDA_EMAILS tem e-mail inválido.");
-  if (!para.length) throw new Error("RONDA_EMAILS não configurada.");
-
   const servico = createServiceClient();
   const noite = noiteAnterior(agora);
 
-  const { data: processos, error: eProc } = await servico.from("gov_processos").select("id").ilike("nome", NOME_CHECKLIST);
+  const { data: processos, error: eProc } = await servico.from("gov_processos").select("id, emails_relatorio").ilike("nome", NOME_CHECKLIST);
   if (eProc) throw eProc;
   if (!processos.length) throw new Error("Checklist da Ronda Operacional não encontrado (mudou de nome?).");
+  const para = lerEmails(processos.flatMap((p) => p.emails_relatorio ?? [])).validos;
+  if (!para.length) return { dia: noite.dia, situacao: "sem_destinatario" as const, atrasadas: 0 };
 
   const { data, error } = await servico
     .from("gov_inspecoes")

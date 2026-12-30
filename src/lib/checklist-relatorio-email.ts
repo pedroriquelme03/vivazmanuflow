@@ -22,14 +22,22 @@ export function lerEmails(texto: string | readonly string[]) {
 }
 
 /**
+ * A Ronda Operacional (e a cópia dela) não manda o relatório na hora: quem está na lista
+ * recebe um e-mail só, às 8h, dizendo se a ronda da noite foi feita (ronda-diaria.ts).
+ */
+export function recebeAsOito(nomeChecklist: string | null | undefined) {
+  return /ronda operacional/i.test(nomeChecklist ?? "");
+}
+
+/**
  * Quem recebe o relatório sozinho ao finalizar: os e-mails do modelo e, se o modelo
  * pedir, quem aplicou (e-mail do cadastro da pessoa). Sem repetidos.
  */
 export function destinatariosAutomaticos(
-  processo: { emails_relatorio?: string[] | null; copia_aplicador?: boolean | null } | null,
+  processo: { nome?: string | null; emails_relatorio?: string[] | null; copia_aplicador?: boolean | null } | null,
   emailAplicador: string | null | undefined,
 ) {
-  const lista = [...(processo?.emails_relatorio ?? [])];
+  const lista = recebeAsOito(processo?.nome) ? [] : [...(processo?.emails_relatorio ?? [])];
   if (processo?.copia_aplicador && emailAplicador) lista.push(emailAplicador);
   return lerEmails(lista).validos;
 }

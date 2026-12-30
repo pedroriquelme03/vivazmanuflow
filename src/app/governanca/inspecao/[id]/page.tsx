@@ -119,7 +119,7 @@ export default async function InspecaoDetalhePage({
           linkValido={linkRelatorioValido(insp)}
           envio={{
             emails: destinatariosAutomaticos(
-              insp.gov_processos as { emails_relatorio?: string[]; copia_aplicador?: boolean } | null,
+              insp.gov_processos as { nome?: string; emails_relatorio?: string[]; copia_aplicador?: boolean } | null,
               insp.usuarios?.email,
             ),
             enviadoEm: (insp as { relatorio_enviado_em?: string | null }).relatorio_enviado_em ?? null,
