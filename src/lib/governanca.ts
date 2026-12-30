@@ -78,9 +78,11 @@ export function localServeAoChecklist(local: { tipo: string }, processo: { tipo:
   return processo.tipo === "ambos" || local.tipo === processo.tipo;
 }
 
+/** Sempre no horário de Brasília: o servidor (Vercel) roda em UTC e mostraria 3 horas a mais. */
 export function formatDataHora(iso: string | null | undefined): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
