@@ -764,9 +764,9 @@ function Detalhe({
 
         <p className="mt-8 text-xs text-slate-400">
           {ideia.criado_por_nome ? `Cadastrada por ${ideia.criado_por_nome}` : "Cadastrada"}
-          {ideia.criado_em && ` em ${new Date(ideia.criado_em).toLocaleDateString("pt-BR")}`}
+          {ideia.criado_em && ` em ${new Date(ideia.criado_em).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`}
           {ideia.atualizado_em &&
-            ` · atualizada em ${new Date(ideia.atualizado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`}
+            ` · atualizada em ${new Date(ideia.atualizado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" })}`}
         </p>
       </div>
 
