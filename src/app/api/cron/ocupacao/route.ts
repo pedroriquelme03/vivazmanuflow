@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { cronAutorizado } from "@/lib/cron-autorizado";
 import { sincronizarOcupacao } from "@/lib/ocupacao-sincronizar";
 
 export const runtime = "nodejs";
@@ -9,16 +9,8 @@ export const dynamic = "force-dynamic";
  * (vercel.json) mandando "Authorization: Bearer <CRON_SECRET>". São duas
  * chamadas por dia: não pesa nada no sistema.
  */
-function autorizado(cabecalho: string | null) {
-  const segredo = process.env.CRON_SECRET;
-  if (!cabecalho || !segredo) return false;
-  const a = Buffer.from(cabecalho);
-  const b = Buffer.from(`Bearer ${segredo}`);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
 export async function GET(request: Request) {
-  if (!autorizado(request.headers.get("authorization"))) {
+  if (!cronAutorizado(request.headers.get("authorization"))) {
     return Response.json({ ok: false }, { status: 401 });
   }
   try {
